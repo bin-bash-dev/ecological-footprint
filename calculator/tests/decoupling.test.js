@@ -91,6 +91,10 @@ test('forNational 拒绝地域和口径错配，直接 evaluate 要求官方链�
   assert.throws(() => Decoupling.forNational(economic, National.nationalAccount, { country: 'world', efBasis: 'production' }), /地域不一致/);
   assert.throws(() => Decoupling.forNational(economic, National.nationalAccount, { efBasis: 'deficit' }), /efBasis/);
   assert.throws(() => Decoupling.forNational(economic, () => ({ country: 'world', year: 2018, ef_production: { gha: 1, missing: [] }, ef_consumption: { gha: 1, missing: [] } }), { efBasis: 'production' }), /地域不一致/);
+  assert.throws(() => Decoupling.forNational(economic, () => ({ year: 2018, ef_production: { gha: 1, missing: [] }, ef_consumption: { gha: 1, missing: [] } }), { efBasis: 'production' }), /地域不一致/);
   const link = { fromYear: 2018, toYear: 2019, baseYear: 2015, ratePct: 6, dataCutoffAt: economic.dataCutoffAt };
   assert.throws(() => Decoupling.evaluate([{ year: 2018, ef_gha: 100 }, { year: 2019, ef_gha: 101 }], [link], { dataCutoffAt: economic.dataCutoffAt }), /缺少发布版本/);
+  const baseLink = { fromYear: 2018, toYear: 2019, baseYear: 2015, ratePct: 6, releaseId: 'x', releaseStage: 'final', publishedAt: '2020-02-31', sourceId: 's', dataCutoffAt: economic.dataCutoffAt };
+  assert.throws(() => Decoupling.evaluate([{ year: 2018, ef_gha: 100 }, { year: 2019, ef_gha: 101 }], [baseLink], { dataCutoffAt: economic.dataCutoffAt }), /缺少发布版本/);
+  assert.throws(() => Decoupling.evaluate([{ year: 2018, ef_gha: 100 }, { year: 2019, ef_gha: 101 }], [{ ...baseLink, publishedAt: '2026-12-17' }], { dataCutoffAt: economic.dataCutoffAt }), /晚于截止日/);
 });

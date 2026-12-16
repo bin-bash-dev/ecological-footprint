@@ -4,7 +4,11 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
-  const isIsoDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(new Date(`${value}T00:00:00Z`).getTime());
+  const isIsoDate = (value) => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  };
   const TOLERANCE = 1e-12;
   const direction = (value) => !isNumber(value) ? null : value > 0 ? 'growth' : value < 0 ? 'decline' : 'zero';
   const near = (value, threshold) => Math.abs(value - threshold) <= TOLERANCE;
@@ -56,6 +60,7 @@
       if (!isNumber(link.ratePct) || link.ratePct <= -100 || !Number.isInteger(link.baseYear)) throw new Error('growthLink 的 ratePct/baseYear 无效');
       if (!link.releaseId || !['initial', 'revised', 'final'].includes(link.releaseStage) || !isIsoDate(link.publishedAt) || !link.sourceId || !isIsoDate(link.dataCutoffAt)) throw new Error('growthLink 缺少发布版本、发布日期、来源或截止日元数据');
       if (!isIsoDate(options.dataCutoffAt) || link.dataCutoffAt !== options.dataCutoffAt) throw new Error(`growthLink ${link.fromYear}→${link.toYear} 的截止日不一致`);
+      if (link.publishedAt > link.dataCutoffAt) throw new Error(`growthLink ${link.fromYear}→${link.toYear} 的发布日期晚于截止日`);
       if (linkByFrom.has(link.fromYear)) throw new Error(`重复 growthLink：${link.fromYear}`);
       linkByFrom.set(link.fromYear, link);
     }
@@ -105,7 +110,7 @@
     const observations = [];
     for (let year = config.seriesStart; year <= end; year++) {
       const account = nationalAccount({ country, year });
-      if (account.country && account.country !== country) throw new Error(`${year} 年账户地域不一致`);
+      if (account.country !== country) throw new Error(`${year} 年账户地域不一致`);
       if (account.year !== year) throw new Error(`${year} 年账户年份不一致`);
       const side = options.efBasis === 'consumption' ? account.ef_consumption : account.ef_production;
       const complete = side && Array.isArray(side.missing) && side.missing.length === 0 && isNumber(side.gha) && side.gha >= 0;
