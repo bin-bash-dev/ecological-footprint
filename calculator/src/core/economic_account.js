@@ -11,6 +11,14 @@
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }
 
+  function isHttpsUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return false;
+    try {
+      const url = new URL(value.trim());
+      return url.protocol === 'https:' && Boolean(url.hostname);
+    } catch (error) { return false; }
+  }
+
   function canonicalKey(account) {
     return [account.region.id, account.year, account.aggregation, account.gdp.priceMode, account.classification].join('|');
   }
@@ -50,7 +58,7 @@
     requireField(typeof raw.releaseId === 'string' && raw.releaseId.trim().length > 0, 'releaseId');
     requireField(isIsoDate(raw.publishedAt), 'publishedAt');
     requireField(typeof raw.sourceTitle === 'string' && raw.sourceTitle.trim().length > 0, 'sourceTitle');
-    requireField(typeof raw.sourceUrl === 'string' && /^https:\/\//.test(raw.sourceUrl), 'sourceUrl');
+    requireField(isHttpsUrl(raw.sourceUrl), 'sourceUrl');
     const releaseId = typeof raw.releaseId === 'string' ? raw.releaseId.trim() : '';
     const account = {
       region: { id: `city:${input.name || 'unnamed'}`, name: input.name || '未命名城市', level: 'city', parentId: null },
@@ -65,7 +73,7 @@
       },
       population: null,
       sourceId: releaseId || 'missing',
-      source: { id: releaseId || 'missing', title: raw.sourceTitle || '', publisher: '用户提供', url: raw.sourceUrl || '', accessedAt: null, version: releaseId || 'missing', license: 'user-provided' },
+      source: { id: releaseId || 'missing', title: raw.sourceTitle || '', publisher: '用户提供', url: raw.sourceUrl || '', accessedAt: null, publishedAt: raw.publishedAt || null, version: releaseId || 'missing', license: 'user-provided' },
       classification: 'three-sectors-2018',
       status: missing.length ? 'missing' : 'official',
       verificationStatus: 'unverified',
@@ -75,5 +83,5 @@
     return { account, missing, complete: missing.length === 0 };
   }
 
-  return { isIsoDate, canonicalKey, selectCanonicalAccounts, getCanonicalAccount, gdpIn10kCny, fromRegionalInput };
+  return { isIsoDate, isHttpsUrl, canonicalKey, selectCanonicalAccounts, getCanonicalAccount, gdpIn10kCny, fromRegionalInput };
 }));

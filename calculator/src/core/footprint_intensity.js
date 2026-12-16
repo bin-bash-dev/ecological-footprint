@@ -19,7 +19,7 @@
     if (!['production', 'consumption'].includes(options.efBasis)) missing.add('efBasis');
     const yearMismatch = options.sourceYear !== undefined && options.sourceYear !== null && options.sourceYear !== (account && account.year);
     if (yearMismatch) missing.add('yearMismatch');
-    const gdpValid = account && account.status !== 'missing' && !yearMismatch && EconomicAccount.gdpIn10kCny(account) !== null && ['current', 'constant'].includes(gdp.priceMode) && (gdp.priceMode === 'current' ? gdp.baseYear === null : Number.isInteger(gdp.baseYear));
+    const gdpValid = account && account.status !== 'missing' && account.region && account.region.id && Number.isInteger(account.year) && account.aggregation === 'total' && !yearMismatch && EconomicAccount.gdpIn10kCny(account) !== null && ['current', 'constant'].includes(gdp.priceMode) && (gdp.priceMode === 'current' ? gdp.baseYear === null : Number.isInteger(gdp.baseYear));
     if (!gdpValid) missing.add('gdp');
     const efValid = isNumber(options.efGha) && options.efGha >= 0 && ['production', 'consumption'].includes(options.efBasis);
     if (!efValid) missing.add('ef');
@@ -59,10 +59,12 @@
 
   function forRegional(result, account, options) {
     const efBasis = options.efBasis, side = efBasis === 'consumption' ? result.ef_consumption : result.ef_production;
+    const sideMissing = side && Array.isArray(side.missing) ? side.missing : [];
+    const completeSide = side && sideMissing.length === 0;
     return calculate({
       account,
       efBasis,
-      efGha: side && isNumber(side.gha) ? side.gha : null,
+      efGha: completeSide && isNumber(side.gha) ? side.gha : null,
       bcGha: result.bc && isNumber(result.bc.gha) ? result.bc.gha : null,
       sourceYear: result.year,
       accountEdition: options.accountEdition,
@@ -70,7 +72,7 @@
       dataCutoffAt: options.dataCutoffAt,
       sources: options.sources,
       estimated: options.estimated,
-      extraMissing: side ? [] : [`ef_${efBasis}`]
+      extraMissing: completeSide ? [] : [`ef_${efBasis}`, ...sideMissing.map((item) => `ef.${item}`)]
     });
   }
 
@@ -79,12 +81,12 @@
     const isCountry = result.scale === 'country';
     const account = isCountry ? EconomicAccount.getCanonicalAccount(economicData, { year: result.year }) : EconomicAccount.fromRegionalInput(options.cityInput).account;
     const fallback = { region: { id: isCountry ? 'CN' : 'city:unknown' }, year: result.year, aggregation: 'total', gdp: {}, status: 'missing', missing: ['economic'], classification: 'three-sectors-2018' };
-    const source = account && (economicData.sources || []).find((item) => item.id === account.sourceId);
+    const source = isCountry && account ? (economicData.sources || []).find((item) => item.id === account.sourceId) : account && account.source;
     const common = {
       accountEdition: isCountry && economicData.nefbaReference ? economicData.nefbaReference.accountEdition : 'regional-inventory',
-      revisionPolicy: economicData.revisionPolicy || null,
-      dataCutoffAt: economicData.dataCutoffAt || null,
-      sources: { gdp: source || (account && account.source) || null, ef: result.account ? result.account.source : 'regional-inventory', bc: result.account ? result.account.source : 'regional-inventory' },
+      revisionPolicy: isCountry ? economicData.revisionPolicy || null : null,
+      dataCutoffAt: isCountry ? economicData.dataCutoffAt || null : null,
+      sources: { gdp: source || null, ef: result.account ? result.account.source : 'regional-inventory', bc: result.account ? result.account.source : 'regional-inventory' },
       estimated: Boolean(result.account && result.account.flag === 'E')
     };
     return {

@@ -58,6 +58,30 @@ test('强度缺项：GDP/EF 与 BC 分别失效，非有限数和年份不匹配
   assert.ok(nonFinite.missing.includes('ef'));
 });
 
+test('强度缺项小计：已知项 gha 不可当真实零，真零仍可计算', () => {
+  const partial = { scale: 'city', year: 2023, ef_production: { gha: 0, missing: ['electricity', 'bio', 'builtUp_ha'] }, ef_consumption: null, bc: { gha: 6 } };
+  const value = Intensity.forRegional(partial, account2023, { efBasis: 'production' });
+  assert.ok(Object.values(value.metrics).every((metric) => metric.value === null));
+  assert.strictEqual(value.coverage.ef, false);
+  assert.strictEqual(value.deficitStatus, null);
+  assert.ok(value.missing.includes('ef.electricity') && value.missing.includes('ef.bio') && value.missing.includes('ef.builtUp_ha'));
+  const trueZero = { ...partial, ef_production: { gha: 0, missing: [] } };
+  const zero = Intensity.forRegional(trueZero, account2023, { efBasis: 'production' });
+  assert.strictEqual(zero.coverage.ef, true);
+  assert.strictEqual(zero.metrics.footprintIntensity.value, 0);
+  assert.strictEqual(zero.metrics.economicOutputPerGha.value, null);
+});
+
+test('直接计算门槛：非总量、缺年份和缺地区不得计算', () => {
+  const base = { account: account2023, efBasis: 'production', efGha: 20, bcGha: 10 };
+  const invalid = [clone(account2023), clone(account2023), clone(account2023)];
+  invalid[0].aggregation = 'per-capita'; invalid[1].year = null; invalid[2].region = null;
+  for (const account of invalid) {
+    const result = Intensity.calculate({ ...base, account });
+    assert.ok(Object.values(result.metrics).every((metric) => metric.value === null));
+  }
+});
+
 test('城市经济输入：缺字段不计算，完整用户提供来源仍标 unverified', () => {
   const blank = EconomicAccount.fromRegionalInput({ name: '测试市', year: 2024, economic: { gdpValue_亿元: null, priceMode: 'current', baseYear: null, releaseStage: '', releaseId: '', publishedAt: '', sourceTitle: '', sourceUrl: '' } });
   assert.strictEqual(blank.complete, false);
@@ -74,6 +98,10 @@ test('城市经济输入：缺字段不计算，完整用户提供来源仍标 u
   assert.ok(Object.values(blocked.metrics).every((metric) => metric.value === null));
   const wrongBase = clone(input); wrongBase.economic.priceMode = 'current';
   assert.ok(EconomicAccount.fromRegionalInput(wrongBase).missing.includes('economic.baseYear'));
+  const bareUrl = clone(input); bareUrl.economic.sourceUrl = 'https://';
+  assert.ok(EconomicAccount.fromRegionalInput(bareUrl).missing.includes('economic.sourceUrl'));
+  const upperUrl = clone(input); upperUrl.economic.sourceUrl = 'HTTPS://example.org/gdp';
+  assert.strictEqual(EconomicAccount.fromRegionalInput(upperUrl).complete, true);
 });
 
 test('经济日值：GDP/EF/BC 各除一次 365，三个比率不变且原快照不改', () => {
@@ -97,6 +125,14 @@ test('经济附加边界：个人尺度不附加，城市消费缺项不回退�
   assert.ok(attached.economic.production.metrics.footprintIntensity.value > 0);
   assert.strictEqual(attached.economic.consumption.metrics.footprintIntensity.value, null);
   assert.ok(attached.economic.consumption.missing.includes('ef_consumption'));
+  const collisionInput = clone(cityInput); collisionInput.economic.releaseId = 'nbs-gdp-2023-initial-20240118'; collisionInput.economic.sourceTitle = '用户城市来源';
+  collisionInput.economic.sourceUrl = 'https://example.org/city';
+  const collision = Intensity.attachEconomic(city, economic, { cityInput: collisionInput });
+  assert.strictEqual(collision.economic.production.sources.gdp.title, '用户城市来源');
+  assert.strictEqual(collision.economic.production.sources.gdp.url, 'https://example.org/city');
+  assert.strictEqual(collision.economic.production.dataCutoffAt, null);
+  assert.strictEqual(collision.economic.production.revisionPolicy, null);
+  assert.strictEqual(attached.economic.production.sources.gdp.title, '公告');
 });
 
 test('生成器与核心共享 canonical 实现，避免双份版本规则', () => {
