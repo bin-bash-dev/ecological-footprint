@@ -33,16 +33,16 @@
 
 ### 3.1 官方投入产出表（优先）
 
-1. 国家统计局：[《中国投入产出表 2018》](https://data.oversea.cnki.net/yearBook/single?id=N2021030173)（CNKI 年鉴库 `N2021030173`；153×153 产品部门，含竞争型/供给使用表）。
-2. 国家统计局：[《2017 年和 2018 年中国非竞争型投入产出表》](https://data.oversea.cnki.net/yearBook/single?id=N2022010316)（CNKI 年鉴库 `N2022010316`；含进口品中间使用与最终使用区分）。
-3. 国家统计局：[《中国投入产出表 2020》](https://data.oversea.cnki.net/yearBook/single?id=N2023010094)（CNKI 年鉴库 `N2023010094`；竞争型、非竞争型与供给使用表）。
-4. 国家统计局：[《中国地区投入产出表 2017》](https://data.oversea.cnki.net/yearBook/single?id=N2020090334)（CNKI 年鉴库 `N2020090334`）；福建投入产出表未检索到直接公开入口，需在 CNKI 年鉴库或福建省统计局检索。如只能取得全国表，D 先做全国三次产业研究，不冒充福建。
+1. 国家统计局：[《中国投入产出表 2018》](https://data.cnki.net/yearbook/single?id=N2021030173)（CNKI 年鉴库 `N2021030173`；153×153 产品部门，含竞争型/供给使用表）。
+2. 国家统计局：[《2017 年和 2018 年中国非竞争型投入产出表》](https://data.cnki.net/yearbook/single?id=N2022010316)（CNKI 年鉴库 `N2022010316`；含进口品中间使用与最终使用区分）。
+3. 国家统计局：[《中国投入产出表 2020》](https://data.cnki.net/yearbook/single?id=N2023010094)（CNKI 年鉴库 `N2023010094`；竞争型、非竞争型与供给使用表）。
+4. 国家统计局：[《中国地区投入产出表 2017》](https://data.cnki.net/yearbook/single?id=N2020090334)（CNKI 年鉴库 `N2020090334`）；福建投入产出表未检索到直接公开入口，需在 CNKI 年鉴库或福建省统计局检索。如只能取得全国表，D 先做全国三次产业研究，不冒充福建。
 
 ### 3.2 官方能源与土地数据（与 IO 同年）
 
-1. [《中国能源统计年鉴 2018》](https://data.oversea.cnki.net/area/yearBook/single?dcode=D22&id=N2019080025&nav=&pinyinCode=YCXME) 或 2020：分行业能源消费量、燃料品种、折标煤系数。
+1. [《中国能源统计年鉴 2018》](https://data.cnki.net/area/yearBook/single?dcode=D22&id=N2019080025&nav=&pinyinCode=YCXME) 或 2020：分行业能源消费量、燃料品种、折标煤系数。
 2. [《中国统计年鉴 2018》](https://www.stats.gov.cn/sj/ndsj/2018/indexch.htm) 或 [2020](https://www.stats.gov.cn/sj/ndsj/2020/indexch.htm)：土地利用、农业、林业、牧业、渔业和建设用地相关表。
-3. [《中国农村统计年鉴 2018》](https://data.oversea.cnki.net/trade/yearBook/single?zcode=Z013&id=N2019030220&pinyinCode=YMCTJ)（农业统计年鉴的对应资料）：分作物/畜产品产量与面积。
+3. [《中国农村统计年鉴 2018》](https://data.cnki.net/trade/yearBook/single?zcode=Z013&id=N2019030220&pinyinCode=YMCTJ)（农业统计年鉴的对应资料）：分作物/畜产品产量与面积。
 4. [NEFBA 2026](https://footprint.info.yorku.ca/files/2026/04/NEFBA_Data_global_national_ecological_footprint_biocapacity.xlsx)：对应年份六类均衡因子、产量因子和世界单产，以及账户版本说明。
 
 ### 3.3 CNKI 方法论文（可下载全文）
