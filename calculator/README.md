@@ -111,6 +111,7 @@ calculator/
 │   ├── params_registry.js     参数注册、来源与查询实现
 │   ├── params.js              参数服务兼容 facade
 │   ├── version.js             浏览器界面版本
+│   ├── economic_accounts.js   阶段 A 经济数据（自动生成，尚未在页面加载）
 │   ├── core/                  无 DOM 纯服务：地类、碳、能源、生物资源、承载力、个人、区域、国家、日值、压力
 │   ├── calc.js                计算服务兼容 facade
 │   ├── cases.js               三个算例及逐步修正（UMD）
@@ -125,11 +126,13 @@ calculator/
 │   ├── footprint_diagram.js   课堂生态足迹示意图与动画
 │   ├── classroom_ui.js        高中课堂版双模式界面
 │   └── app.js                 唯一依赖装配与启动组合根
-├── tests/                     78 项 node:test 测试（原 66 项 + 11 项架构合同测试 + 1 项样式合同测试）
+├── tests/                     85 项 node:test 测试（原 78 项 + 7 项经济数据合同测试）
 ├── tools/
 │   ├── build_accounts.js      baselines JSON → accounts_2026.js
+│   ├── build_economic.js      经济审核 JSON → economic_accounts.js（阶段 A 未加载）
+│   ├── verify_economic.js     经济来源、版本、哈希与 NEFBA 对照校验
 │   └── browser_check.cjs      Chromium DevTools 二十二条路径验证
-├── data/                      NEFBA 工作簿与基线 JSON；MEE 文件仅本地保留
+├── data/                      NEFBA 工作簿、基线 JSON 与 economic/；MEE 文件仅本地保留
 ├── screenshots/               浏览器验证截图
 ```
 
@@ -139,19 +142,23 @@ calculator/
 |---|---|---|
 | `data/NEFBA_2026_public.xlsx` | 2026 版账户公开工作簿，约 4.4 MB | 收录（CC BY-SA 4.0） |
 | `data/baselines_2026.json` | 从工作簿提取的世界与中国 2018—2025 基线 | 收录（CC BY-SA 4.0） |
+| `data/economic/` | 阶段 A GDP 发布记录、来源登记册、校验口径；不含论文全文 | 收录（代码 MIT；文档与派生数据按各自来源） |
 | `data/MEE_2023_electricity_factors.pdf` | 2023 年全国、区域与省级电力二氧化碳排放因子 | 仅本地，不收录 |
 | `data/MEE_provincial_GHG_guide_2025.pdf` | 省级温室气体清单编制指南（2025 年版） | 仅本地，不收录 |
 | `data/ghg_guide_2025.txt` | 指南文本提取，供检索燃料系数 | 仅本地，不收录 |
 
-公开仓库只收录前两行。生态环境部文件因官方[网站声明](https://mee.gov.cn/home/wzsm)对转载有限制，不纳入公开仓库；官方链接、SHA-256 与 NEFBA 的署名要求见 [data/README.md](data/README.md)。计算器和测试不依赖这三份本地文件。
+公开仓库收录 NEFBA 两份数据和阶段 A 经济数据包。生态环境部文件因官方[网站声明](https://mee.gov.cn/home/wzsm)对转载有限制，不纳入公开仓库；官方链接、SHA-256 与 NEFBA 的署名要求见 [data/README.md](data/README.md)。计算器和测试不依赖这三份本地文件，也不依赖 `docs/research/` 的论文全文。
 
 ## 重新生成账户基线
 
 ```bash
 node tools/build_accounts.js
+# 阶段 A 经济数据包的再生成与校验（打开页面无需执行）
+node tools/build_economic.js
+node tools/verify_economic.js
 ```
 
-该脚本读取 `data/baselines_2026.json` 并重写 `src/accounts_2026.js`。原始工作簿到 `baselines_2026.json` 的提取属于一次性数据整理，脚本未包含在工作簿读取流程中。
+`build_accounts.js` 读取 `data/baselines_2026.json` 并重写 `src/accounts_2026.js`。原始工作簿到 `baselines_2026.json` 的提取属于一次性数据整理，脚本未包含在工作簿读取流程中。`build_economic.js` 是同类离线数据生成器；阶段 A 的 `economic_accounts.js` 尚未加载到页面。
 
 ## 课堂示意图与动画
 
@@ -178,6 +185,7 @@ node --test
 - 本地保存：分区往返、防抖与立即写入、损坏 JSON、未知版本、读取被拒、写入超限退回内存、清除数据、按默认值过滤存档；
 - 三明、福建、长汀三篇研究转录数据的复算，以及三明统计年鉴禽蛋对照。
 - 三明 2023 缺水域面积，仅显示已知地类承载力小计，缺少能源和消费数据。
+- 经济数据合同：canonical 截止日与同日冲突、三次产业合计、现价/实际增速分离、NEFBA 舍入差、估计年缺项、UMD 和哈希反例。
 
 ## 浏览器验证
 

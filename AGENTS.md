@@ -13,12 +13,14 @@
 
 ```bash
 cd calculator
-node --test                        # 单元、属性、样式与架构合同测试，当前 78 项
+node --test                        # 单元、属性、数据、样式与架构合同测试，当前 85 项
 node tools/build_accounts.js       # 由基线 JSON 重新生成 accounts_2026.js
+node tools/build_economic.js       # 可选：重新生成阶段 A 经济数据，页面打开不依赖它
+node tools/verify_economic.js      # 校验经济来源、版本、哈希和 NEFBA 对照
 node tools/browser_check.cjs       # 需本地服务与 Chromium，见 README
 ```
 
-没有 `npm install` 步骤，也没有构建命令。
+没有 `npm install` 步骤，也没有应用构建步骤；`build_economic.js` 只是离线数据再生成工具。
 
 ## 不可破坏的约定
 

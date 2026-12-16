@@ -1,6 +1,6 @@
 # 数据文件与来源
 
-本目录随公开仓库提供两份数据文件；生态环境部的两份 PDF 与一份指南全文提取文本仅在本地保留，不纳入公开仓库。
+本目录随公开仓库提供 NEFBA 工作簿、派生基线和 `economic/` 阶段 A 研究数据包；生态环境部的两份 PDF 与一份指南全文提取文本仅在本地保留，不纳入公开仓库。
 
 ## 随仓库提供
 
@@ -10,6 +10,10 @@
 | `baselines_2026.json` | 从工作簿提取并整理的世界与中国 2018—2025 基线 | CC BY-SA 4.0 |
 
 `baselines_2026.json` 通过 [build_accounts.js](../tools/build_accounts.js) 生成 [accounts_2026.js](../src/accounts_2026.js)；不要手工修改生成文件。
+
+## 经济协同阶段 A
+
+[`economic/`](economic/README.md) 保存 2023 初步/修订和 2024 最终 GDP、三次产业、统一修订截止日、NEFBA 对照与来源登记册。[build_economic.js](../tools/build_economic.js) 生成 [economic_accounts.js](../src/economic_accounts.js)，[verify_economic.js](../tools/verify_economic.js) 校验官方产业合计、NEFBA 恒等式、缺失、许可和文件哈希。该生成文件在阶段 A 不加载到页面，不改变现有计算结果。
 
 ## NEFBA 2026
 
@@ -49,5 +53,7 @@
 ```bash
 cd calculator
 node tools/build_accounts.js
+node tools/build_economic.js
+node tools/verify_economic.js
 node --test
 ```
