@@ -27,9 +27,13 @@ test('经济版本选择：截止日含当日、输入乱序不影响结果、�
   assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-12-27').map((account) => account.gdp.releaseId), ['nbs-gdp-2023-revised-20241227']);
   const reversed = clone(economic); reversed.releases.reverse();
   assert.deepStrictEqual(Build.selectCanonicalAccounts(reversed).map((account) => account.gdp.releaseId), Build.selectCanonicalAccounts(economic).map((account) => account.gdp.releaseId));
-  const conflict = clone(economic), duplicate = clone(conflict.releases[1]);
-  duplicate.gdp.releaseId = 'same-day-conflict'; conflict.releases.push(duplicate);
-  assert.throws(() => Build.selectCanonicalAccounts(conflict), /同日冲突/);
+  const initial = clone(economic.releases[0]), revised = clone(economic.releases[1]), final = clone(economic.releases[2]), duplicate = clone(initial);
+  duplicate.gdp.releaseId = 'same-day-old-conflict';
+  const candidates = [initial, duplicate, revised], orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  for (const order of orders) {
+    const conflict = clone(economic); conflict.releases = [...order.map((index) => clone(candidates[index])), clone(final)];
+    assert.throws(() => Build.selectCanonicalAccounts(conflict), /同日冲突/, `顺序 ${order.join(',')} 应失败`);
+  }
 });
 
 test('经济价格边界：修订增速不沿用初值，现价金额不冒用 2020 基期', () => {
@@ -53,6 +57,8 @@ test('经济数据反例：产业合计错误和半套实际增速字段必须�
   assert.ok(Verify.verifyData(badSum, registry, baselines).errors.some((error) => error.includes('三次产业合计')));
   const oldGrowth = clone(economic); oldGrowth.releases[1].gdp.constantGrowthRatePct = 5.2;
   assert.ok(Verify.verifyData(oldGrowth, registry, baselines).errors.some((error) => error.includes('实际增速与基期')));
+  const staleMissing = clone(economic); staleMissing.releases[1].gdp.constantGrowthRatePct = 5.2; staleMissing.releases[1].gdp.constantGrowthBaseYear = 2020;
+  assert.ok(Verify.verifyData(staleMissing, registry, baselines).errors.some((error) => error.includes('不得同时列入 missing')));
   const badSource = clone(registry); badSource.sources[1].publishedAt = '2024-12-26';
   assert.ok(Verify.verifyData(economic, badSource, baselines).errors.some((error) => error.includes('来源版本、发布日期或数据年不匹配')));
   const badCutoff = clone(registry); badCutoff.sources[0].dataCutoffAt = '2026-12-15';
@@ -71,6 +77,14 @@ test('NEFBA 对照：2023 舍入差异入 reconciliation，2024 只保留估计�
   assert.ok(Verify.reconcileNefba(economic, backfilled).errors.some((error) => error.includes('不得从其他年份回填')));
   const badIdentity = clone(baselines); badIdentity.china['2023'].efc_components_percapita.crop += 0.01;
   assert.ok(Verify.reconcileNefba(economic, badIdentity).errors.some((error) => error.includes('消费≠生产+进口−出口')));
+  const unknownSource = clone(economic); unknownSource.nefbaReference.sourceId = 'unknown';
+  assert.ok(Verify.verifyData(unknownSource, registry, baselines).errors.some((error) => error.includes('NEFBA 来源不存在')));
+  const noYears = clone(economic); noYears.nefbaReference.years = [];
+  assert.ok(Verify.verifyData(noYears, registry, baselines).errors.some((error) => error.includes('years')));
+  const noArtifacts = clone(registry); noArtifacts.sources.find((source) => source.id === 'nefba-2026-workbook').artifacts = [];
+  assert.ok(Verify.verifyData(economic, noArtifacts, baselines).errors.some((error) => error.includes('必须绑定唯一 repository 文件')));
+  const localOnly = clone(registry); localOnly.sources.find((source) => source.id === 'nefba-2026-baseline').artifacts[0].availability = 'local-only';
+  assert.ok(Verify.verifyData(economic, localOnly, baselines).errors.some((error) => error.includes('必须绑定唯一 repository 文件')));
 });
 
 test('经济 UMD：CommonJS 与浏览器全局一致，生成确定且不携带本地附件路径', () => {

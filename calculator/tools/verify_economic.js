@@ -69,6 +69,7 @@ function validateAccounts(economic, registry) {
     if (!growthMissing && !growthPresent) errors.push(`${at}.gdp: 实际增速与基期必须同时存在或同时为 null，且增速大于 -100%`);
     if (!Array.isArray(account.missing)) errors.push(`${at}.missing: 必须是数组`);
     if (growthMissing && account.missing && (!account.missing.includes('gdp.constantGrowthRatePct') || !account.missing.includes('gdp.constantGrowthBaseYear'))) errors.push(`${at}.missing: 缺实际增速时必须登记两个字段`);
+    if (growthPresent && Array.isArray(account.missing) && ['gdp.constantGrowthRatePct', 'gdp.constantGrowthBaseYear'].some((field) => account.missing.includes(field))) errors.push(`${at}.missing: 已有实际增速与基期时不得同时列入 missing`);
     if (growthMissing && (!Array.isArray(account.notes) || !account.notes.length)) errors.push(`${at}.notes: 必须说明实际增速缺失原因`);
     const source = registry.sources.find((item) => item.id === account.sourceId);
     if (source && (source.releaseId !== gdp.releaseId || source.publishedAt !== gdp.publishedAt || !source.dataYears.includes(account.year))) errors.push(`${at}.sourceId: 来源版本、发布日期或数据年不匹配`);
@@ -91,6 +92,31 @@ function componentSum(account, prefix, lands) {
   const components = account[`${prefix}_components_percapita`];
   if (!components || !lands.every((land) => isNumber(components[land]))) return null;
   return lands.reduce((sum, land) => sum + components[land], 0);
+}
+
+function validateNefbaReference(economic, registry) {
+  const errors = [], ref = economic.nefbaReference || {}, years = ref.years, complete = ref.completeYears, estimated = ref.estimatedTotalOnlyYears;
+  if (!Array.isArray(years) || !years.length || years.some((year) => !Number.isInteger(year))) errors.push('nefbaReference.years: 必须是非空整数年份数组');
+  if (!Array.isArray(complete) || !Array.isArray(estimated)) errors.push('nefbaReference: completeYears/estimatedTotalOnlyYears 必须是数组');
+  if (Array.isArray(years) && Array.isArray(complete) && Array.isArray(estimated)) {
+    const assigned = [...complete, ...estimated], uniqueYears = new Set(years), uniqueAssigned = new Set(assigned);
+    if (uniqueYears.size !== years.length || uniqueAssigned.size !== assigned.length) errors.push('nefbaReference: 年份或完整/估计分区不得重复');
+    const missing = years.filter((year) => !uniqueAssigned.has(year)), extra = assigned.filter((year) => !uniqueYears.has(year));
+    if (missing.length || extra.length) errors.push(`nefbaReference: 完整年与估计年必须恰好覆盖 years；缺 ${missing.join(',') || '无'}，多 ${extra.join(',') || '无'}`);
+  }
+  const required = [
+    ['sourceId', 'nefba-2026-workbook', 'calculator/data/NEFBA_2026_public.xlsx'],
+    ['baselineSourceId', 'nefba-2026-baseline', 'calculator/data/baselines_2026.json']
+  ];
+  for (const [field, expectedId, expectedPath] of required) {
+    const sourceId = ref[field], source = registry.sources.find((item) => item.id === sourceId);
+    if (sourceId !== expectedId || !source) { errors.push(`nefbaReference.${field}: NEFBA 来源不存在或不符合约定`); continue; }
+    if (Array.isArray(years) && Array.isArray(source.dataYears) && years.some((year) => !source.dataYears.includes(year))) errors.push(`${sourceId}: dataYears 未覆盖 NEFBA 对照年份`);
+    const artifacts = Array.isArray(source.artifacts) ? source.artifacts.filter((artifact) => artifact.availability === 'repository' && artifact.path === expectedPath) : [];
+    if (artifacts.length !== 1) errors.push(`${sourceId}: 必须绑定唯一 repository 文件 ${expectedPath}`);
+    else if (source.sha256 !== artifacts[0].sha256) errors.push(`${sourceId}: 来源与 repository 文件 SHA-256 必须一致`);
+  }
+  return errors;
 }
 
 function reconcileNefba(economic, baselines) {
@@ -155,8 +181,8 @@ function verifyArtifacts(registry, root = REPO_ROOT) {
 }
 
 function verifyData(economic, registry, baselines) {
-  const sourceResult = validateSources(registry), accountErrors = validateAccounts(economic, registry), nefba = reconcileNefba(economic, baselines);
-  return { errors: [...sourceResult.errors, ...accountErrors, ...nefba.errors], warnings: [], reconciliation: nefba.reconciliation, missingByYear: nefba.missingByYear };
+  const sourceResult = validateSources(registry), accountErrors = validateAccounts(economic, registry), referenceErrors = validateNefbaReference(economic, registry), nefba = reconcileNefba(economic, baselines);
+  return { errors: [...sourceResult.errors, ...accountErrors, ...referenceErrors, ...nefba.errors], warnings: [], reconciliation: nefba.reconciliation, missingByYear: nefba.missingByYear };
 }
 
 function verifyFiles() {
@@ -188,4 +214,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { LANDS, TRADE_LANDS, SUPPLY_LANDS, isIsoDate, validateSources, validateAccounts, reconcileNefba, verifyArtifacts, verifyData, verifyFiles };
+module.exports = { LANDS, TRADE_LANDS, SUPPLY_LANDS, isIsoDate, validateSources, validateAccounts, validateNefbaReference, reconcileNefba, verifyArtifacts, verifyData, verifyFiles };

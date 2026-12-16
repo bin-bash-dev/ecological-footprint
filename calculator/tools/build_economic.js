@@ -11,13 +11,15 @@ function canonicalKey(account) {
 
 function selectCanonicalAccounts(economic, cutoff = economic.dataCutoffAt) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) throw new Error('dataCutoffAt 必须是 ISO 日期');
-  const selected = new Map();
+  const selected = new Map(), seenReleaseDates = new Set();
   for (const account of economic.releases) {
     const publishedAt = account.gdp.publishedAt;
     if (account.status !== 'official' || publishedAt > cutoff) continue;
-    const key = canonicalKey(account), previous = selected.get(key);
+    const key = canonicalKey(account), dateKey = `${key}|${publishedAt}`;
+    if (seenReleaseDates.has(dateKey)) throw new Error(`同一 canonical 键存在同日冲突：${key} / ${publishedAt}`);
+    seenReleaseDates.add(dateKey);
+    const previous = selected.get(key);
     if (!previous || publishedAt > previous.gdp.publishedAt) selected.set(key, account);
-    else if (publishedAt === previous.gdp.publishedAt) throw new Error(`同一 canonical 键存在同日冲突：${key} / ${publishedAt}`);
   }
   return [...selected.values()].sort((a, b) => canonicalKey(a).localeCompare(canonicalKey(b)) || a.gdp.releaseId.localeCompare(b.gdp.releaseId));
 }
