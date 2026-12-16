@@ -765,6 +765,8 @@ async function main() {
     assert.ok(cityEcon.consumption.missing.includes('ef_consumption') && cityEcon.consumption.metrics.footprintIntensity.value === null, '消费口径不可用时不得回退生产口径');
     assert.ok(cityEcon.text.includes(cityEcon.production.metrics.footprintIntensity.value.toFixed(4)) && cityEcon.text.includes(cityEcon.production.metrics.economicOutputPerGha.value.toFixed(4)) && cityEcon.text.includes('用户提供，未经本项目独立复核') && cityEcon.text.includes('初步核算 · browser-check-sm-2020') && cityEcon.text.includes('2021-03-30') && cityEcon.text.includes('生产压力与区域供给差额强度') && cityEcon.text.includes('未经本项目独立官方复核'));
     assert.ok(!cityEcon.text.includes('经济缺项（未用 0 或旧值填充）'));
+    const cityPrint = await evaluate(`(() => { const r = window.EF.app.results().regional.result; window.print = () => {}; document.getElementById('btn-print').click(); return { text: __efTest.text('#print-area'), source: r.economic.production.sources.gdp.title, cutoff: '截止日 不适用（用户提供数据）' }; })()`);
+    assert.ok(cityPrint.text.includes('经济协同（强度与差额）') && cityPrint.text.includes(cityPrint.source) && cityPrint.text.includes(cityPrint.cutoff), '城市打印应显示经济来源与不适用截止日');
     await evaluate(`document.querySelector('#regional-result .econ-card').scrollIntoView({ block: 'start' }); true`);
     await shot('12-city-economic');
     await load('#/regional');

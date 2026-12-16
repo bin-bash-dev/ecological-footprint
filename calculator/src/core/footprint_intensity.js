@@ -53,7 +53,7 @@
       estimated: Boolean(options.estimated || (account && account.status === 'estimated')),
       missing: [...missing],
       warnings,
-      coverage: { gdp: gdpValid, ef: efValid, bc: bcValid }
+      coverage: { gdp: Boolean(gdpValid), ef: Boolean(efValid), bc: Boolean(bcValid) }
     };
   }
 

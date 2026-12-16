@@ -1,8 +1,8 @@
 /* regional 页面：mount 接收明确依赖，不读取其他页面 DOM。 */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../params.js'), require('../calc.js'), require('../cases.js'), require('../ui.js'), require('../store.js'), require('./helpers.js'));
-  else { root.EF = root.EF || {}; root.EF.pages = root.EF.pages || {}; root.EF.pages.regional = factory(root.EF.params, root.EF.calc, root.EF.cases, root.EF.ui, root.EF.store, root.EF.pageHelpers); }
-}(typeof self !== 'undefined' ? self : this, function (P, C, K, U, ST, H) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../params.js'), require('../calc.js'), require('../cases.js'), require('../ui.js'), require('../store.js'), require('./helpers.js'), require('../core/economic_account.js'));
+  else { root.EF = root.EF || {}; root.EF.pages = root.EF.pages || {}; root.EF.pages.regional = factory(root.EF.params, root.EF.calc, root.EF.cases, root.EF.ui, root.EF.store, root.EF.pageHelpers, root.EF.core.economicAccount); }
+}(typeof self !== 'undefined' ? self : this, function (P, C, K, U, ST, H, EA) {
   'use strict';
   const { el, fmt, pct, icon } = U, clone = ST.clone;
   const { pageHead, EQF_OPTS, YF_OPTS, YIELD_OPTS, GRID_OPTS, OCEAN_OPTS, validOpt, snapshotTable, staleBanner, errSet, oneOf } = H;
@@ -11,7 +11,7 @@
 
   // ================= 区域 =================
   const ROW_TPL = { product: 'grain', amount: null }, REGIONAL_DEF = { name: '', year: 2024, population: 100000, popType: '年末常住人口', bio: [{ product: 'grain', amount: null }, { product: 'vegetables', amount: null }, { product: 'meat', amount: null }], imports: [], exports: [], fuels: {}, electricity_kWh: null, gridFactor: 0.5306, boundary: 'terminal', builtUp_ha: null, areas: { crop: null, orchard: null, forest: null, grazing: null, fishing: null, built: null }, opts: { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024', oceanMode: 'account' }, economic: { gdpValue_亿元: null, priceMode: 'current', baseYear: null, releaseStage: '', releaseId: '', publishedAt: '', sourceTitle: '', sourceUrl: '' } };
-  const isHttpsUrl = (value) => { try { return new URL(value).protocol === 'https:'; } catch (e) { return false; } };
+  const isHttpsUrl = EA.isHttpsUrl;
   let regional = (() => {
     const g = ST.mergeKnown(REGIONAL_DEF, saved.regional, { bio: ROW_TPL, imports: ROW_TPL, exports: ROW_TPL }), d = REGIONAL_DEF, pIds = new Set(P.PRODUCTS.map((x) => x.id)), fIds = new Set(P.FUELS.map((f) => f.id));
     for (const k of ['bio', 'imports', 'exports']) g[k] = g[k].filter((r) => pIds.has(r.product) && (r.amount === null || r.amount >= 0));
@@ -122,7 +122,7 @@
       const side = econ[key], metrics = side.metrics, unavailable = side.missing.includes('ef_' + key), own = side.missing.filter((item) => !shared.includes(item) && !(unavailable && item === 'ef'));
       return el('div', { class: 'econ-basis', 'data-econ-basis': key }, [
         el('h4', { class: 'subhead', text: title + (econ.defaultBasis === key ? '（默认口径）' : '') }),
-        unavailable ? U.notice('warn', null, key === 'consumption' ? '未提供调入调出，消费口径不可用；不回退生产口径。' : '生产口径足迹不可用。') : null,
+        unavailable ? U.notice('warn', null, key === 'consumption' ? (res.ef_consumption ? '消费口径足迹缺项，暂不可用；不回退生产口径。' : '未提供调入调出，消费口径不可用；不回退生产口径。') : '生产口径足迹不可用。') : null,
         U.kpiGrid([
           { k: '足迹强度 EF/GDP', v: fmt(metrics.footprintIntensity.value, 4), u: metrics.footprintIntensity.unit },
           { k: metrics.deficitIntensity.value === null ? '差额强度 (EF−BC)/GDP（待补）' : side.deficitLabel + '强度 (EF−BC)/GDP', v: fmt(metrics.deficitIntensity.value, 4), u: metrics.deficitIntensity.unit + (side.deficitStatus === 'deficit' ? ' · 需求超过供给' : side.deficitStatus === 'surplus' ? ' · 供给有余' : ''), tone: metrics.deficitIntensity.value === null ? '' : side.deficitStatus === 'deficit' ? 'bad' : 'ok' },

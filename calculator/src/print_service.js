@@ -35,7 +35,8 @@
       for (const basis of ['production', 'consumption']) {
         const side = economic[basis]; if (!side) continue;
         const metrics = side.metrics, source = side.sources && side.sources.gdp;
-        area.appendChild(U.card({ title: basis === 'production' ? '生产口径' : '消费口径', sub: `${side.gdpReleaseId || 'GDP 待补'} · 截止日 ${side.dataCutoffAt || 'missing'}` }, [
+        const cutoff = side.dataCutoffAt || (side.accountEdition === 'regional-inventory' ? '不适用（用户提供数据）' : 'missing');
+        area.appendChild(U.card({ title: basis === 'production' ? '生产口径' : '消费口径', sub: `${side.gdpReleaseId || 'GDP 待补'} · 截止日 ${cutoff}` }, [
           U.kpiGrid([
             { k: '万元 GDP 生态足迹', v: fmt(metrics.footprintIntensity.value, 8), u: metrics.footprintIntensity.unit },
             { k: side.deficitLabel, v: fmt(metrics.deficitIntensity.value, 8), u: metrics.deficitIntensity.unit },
