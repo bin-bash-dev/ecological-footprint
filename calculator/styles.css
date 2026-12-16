@@ -100,6 +100,10 @@ a { color: var(--brand); text-underline-offset: 2px; } a:hover { color: var(--br
 /* 布局、卡片与折叠区 */
 .split { display: grid; grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
 .split-form { display: grid; gap: var(--sp-3); min-width: 0; }
+.observation-form .card, .observation-report { display: grid; gap: var(--sp-3); min-width: 0; overflow-wrap: anywhere; }
+.observation-form .input, .observation-report > * { min-width: 0; }
+.observation-form .field-label { flex-wrap: wrap; }
+.observation-report .kpi-v { font-size: var(--fs-xl); }
 .split-result { display: grid; gap: var(--sp-4); min-width: 0; scroll-margin-top: calc(var(--header-h) + var(--sp-3)); position: sticky; top: calc(var(--header-h) + var(--sp-4)); max-height: calc(100vh - var(--header-h) - var(--sp-6)); overflow: auto; padding-right: .25rem; scrollbar-gutter: stable; scrollbar-width: thin; }
 .stack-col, .results { display: grid; gap: var(--sp-4); min-width: 0; }
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }

@@ -159,6 +159,9 @@
   }
   /** personal：本人最近有效问卷快照 { result, input, options, source, sequence, publishedAt }，options 为问卷所选参数；city：{ result, input } 为区域页同一快照；country：国家账户结果。 */
   function crossScaleComparison({ personal = null, city, country } = {}) {
+    if ([personal?.result, city?.result, country].some(result => result?.period === 'observed')) {
+      return { status: 'blocked', reason: '实测日与年度账户的期间不同，不能计算跨周期差值。', differences: [] };
+    }
     const person = personColumn(personal), cityCol = cityColumn(city.result, city.input), countryCol = countryColumn(country);
     return { order: ['person', 'city', 'country'], columns: { person, city: cityCol, country: countryCol }, differences: comparisonDifferences(person, cityCol, countryCol),
       notes: ['城市人均 = 全市生产足迹 ÷ 人口，只换算一次；本人列和中国列直接取人均值，不再乘除城市人口。',

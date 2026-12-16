@@ -27,7 +27,7 @@
     if (e.publishedAt && !EF.core.economicAccount.isIsoDate(e.publishedAt)) e.publishedAt = '';
     if (e.sourceUrl && !isHttpsUrl(e.sourceUrl)) e.sourceUrl = '';
     return g;
-  })(), rErrors = {}, rLast = null, rCityValid = null, regionalScaleControl = null, regionalPeriodControl = null;
+  })(), rErrors = {}, rLast = null, rCityValid = null, regionalScaleControl = null, regionalPeriodControl = null, observed;
   const PRESETS = [
     ['载入三明 2020 转录数据', () => { const d = K.SANMING, f = { ...d.energy, otherkerosene: d.energy.kerosene }; delete f.kerosene; return { ...clone(REGIONAL_DEF), name: '三明市', year: 2020, population: d.population.census2020, popType: '年末常住人口（七普）', bio: d.bio.map((b) => ({ ...b })), fuels: f, electricity_kWh: d.electricity_kWh, gridFactor: P.value('elec.co2.福建'), boundary: 'primary', builtUp_ha: d.land.built, areas: { crop: d.land.crop, orchard: d.land.orchard, forest: d.land.forest, grazing: d.land.grazing, fishing: d.land.waterDerived, built: d.land.built }, opts: { eqfSet: 'legacy-1999', yfSet: 'italy-1999', yieldSet: 'legacy-1990s', oceanMode: 'account' } }; }],
     ['载入三明 2023 土地底表', () => { const d = K.SANMING2023; return { ...clone(REGIONAL_DEF), name: '三明市', year: 2023, population: d.population, popType: '2025 年末常住人口（跨年参照）', bio: [], builtUp_ha: d.areas.built, areas: { crop: d.areas.crop, orchard: d.areas.orchard, forest: d.areas.forest, grazing: d.areas.grazing, fishing: null, built: d.areas.built } }; }],
@@ -59,8 +59,13 @@
       }
       renderRegional(page);
     };
-    regionalScaleControl = U.segmented({ field: '空间尺度', value: prefs.regionalScale || 'city', options: [['person', '城市人均'], ['city', '城市'], ['country', '国家（中国 2023）']], onChange: (value) => { prefs.regionalScale = value; savePrefs(); syncRegionalLayout(); refreshRegional(pane, 'scale'); } });
-    regionalPeriodControl = U.segmented({ field: '时间尺度', value: prefs.period || 'year', options: [['year', '年度'], ['day', '年平均日']], onChange: (value) => { prefs.period = value; savePrefs(); refreshRegional(pane, 'period'); } });
+    observed = deps.observationEditor('regional', pane, deps);
+    regionalScaleControl = U.segmented({ field: '空间尺度', value: prefs.regionalScale || 'city', options: [['person', '城市人均'], ['city', '城市'], ['country', '国家（中国 2023）']], onChange: value => {
+      prefs.regionalScale = value;
+      if (value === 'country') prefs.regionalObserved = false;
+      savePrefs(); syncRegionalLayout(); refreshRegional(pane, 'scale');
+    } });
+    regionalPeriodControl = observed.control(() => { syncRegionalLayout(); refreshRegional(pane, rLast ? 'period' : 'draft'); });
     const num = (obj, k, o) => U.numberField({ key: k, value: obj[k], optional: true, min: 0, debounceMs: 200, onChange: errSet(rErrors, (o.prefix || '') + k, (res) => { if (res.ok) obj[k] = res.value; changed(); }), ...o }).node;
     const prodOpts = P.PRODUCTS.map((x) => [x.id, `${x.name}（${x.unit}）`]);
     function rowList(list, key, addText) {
@@ -111,8 +116,14 @@
       economicSection,
       U.section({ id: 'assumptions', title: '参数与假设', sub: '均衡因子、产量因子、单产、海洋吸收', icon: 'sliders' }, [['均衡因子集', EQF_OPTS, 'eqfSet'], ['产量因子集', YF_OPTS, 'yfSet', '选“账户隐含全球公顷/公顷”时不再乘均衡因子'], ['世界单产集', YIELD_OPTS, 'yieldSet'], ['海洋吸收份额口径', OCEAN_OPTS, 'oceanMode']].map(([lb, opts, k, hint]) => U.selectField({ label: lb, options: opts, value: g.opts[k], hint, onChange: (v) => { g.opts[k] = v; changed(); } }).node))
     ]);
-    const layout = el('div', { class: 'split' }, [form, pane]);
-    function syncRegionalLayout() { const country = (prefs.regionalScale || 'city') === 'country'; form.hidden = country; layout.className = country ? 'stack-col' : 'split'; }
+    const layout = el('div', { class: 'split' }, [form, observed.node, pane]);
+    function syncRegionalLayout() {
+      const country = prefs.regionalScale === 'country';
+      form.hidden = country || prefs.regionalObserved; observed.node.hidden = !prefs.regionalObserved || country;
+      const observedButton = regionalPeriodControl.node.querySelector('[data-value=observed]');
+      observedButton.disabled = country; observedButton.title = country ? '国家账户仅有年度数据。' : '';
+      layout.className = country ? 'stack-col' : 'split';
+    }
     page.append(pageHead('区域', '个人—城市—国家生态足迹', '城市同屏给全市总量与城市人均；本人列取个人问卷最近有效结果；国家用中国 2023 账户。缺项不填零。', [U.jumpButton(() => pane), regionalScaleControl.node, regionalPeriodControl.node]), layout);
     syncRegionalLayout();
     refreshRegional(pane);
@@ -526,7 +537,11 @@
     ]);
   }
   function refreshRegional(pane, mode = 'draft') {
+    if (!observed.node.hidden) { regionalPeriodControl.setValue('observed'); observed.show(); return; }
+    regionalPeriodControl.setValue(prefs.period);
     const n = Object.keys(rErrors).length, g = regional, requestedScale = prefs.regionalScale || 'city', requestedPeriod = prefs.period || 'year';
+    // 实测日内切换空间尺度时，年度快照仍保留切换前的尺度。
+    if (mode === 'period' && rLast?.res && rLast.res.scale !== requestedScale) mode = 'scale';
     if (mode === 'period') {
       if (regionalScaleControl) regionalScaleControl.setValue(requestedScale); if (regionalPeriodControl) regionalPeriodControl.setValue(requestedPeriod);
       if (rLast && rLast.res) { rLast.res.presentation = { period: requestedPeriod }; if (rLast.res.scale !== 'country' && rLast.input) attachComparison(rLast.res, rLast.input); publish('regional', rLast.res, rLast.input); }

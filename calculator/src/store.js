@@ -4,7 +4,7 @@
   else { root.EF = root.EF || {}; root.EF.store = factory(); }
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SCHEMA = 1, DEFAULT_KEY = 'ef-calculator/v1', SECTIONS = ['prefs', 'classroom', 'personal', 'regional'];
+  const SCHEMA = 1, DEFAULT_KEY = 'ef-calculator/v1', SECTIONS = ['prefs', 'classroom', 'personal', 'regional', 'observations'];
   const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
   const isNum = (x) => typeof x === 'number' && isFinite(x);
   const hasOwn = Object.prototype.hasOwnProperty;

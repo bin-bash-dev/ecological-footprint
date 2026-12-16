@@ -68,6 +68,8 @@
   ];
   const TRANSPORT_FIELDS = ['car_km', ...PASSENGER_MODES.map(([key]) => key)];
   const carDensity = (type) => type === 'diesel' ? 0.845 : 0.775;
+  const carFuelTonnes = (km, liters, type) => km * liters / 100 * carDensity(type) / 1000;
+  const passengerCO2 = (pkm, factor) => pkm * factor / 1e6;
   function calibrate(variableUser, national, scalableShare, goodsLevel, excludedLands = []) {
     const ratio = national.variableNat > 0 ? variableUser / national.variableNat : 1;
     const scaled = national.gap > 0 ? national.gap * scalableShare * ratio * goodsLevel : 0;
@@ -151,7 +153,7 @@
         transportCO2 += co2; transportItems.push({ estimated: !L.isNum(transport.ev_kWh), mode: '纯电小汽车', activity: transport.car_km + ' km', co2_t: co2, factor: `按 ${L.round(evKWh / transport.car_km, 3)} kWh/km × ${gridFactor} kgCO2/kWh` });
       } else {
         const liters = L.isNum(transport.car_l_per100km) ? L.reqNN(transport.car_l_per100km, 'car_l_per100km') : 7.5, diesel = transport.car_type === 'diesel', density = carDensity(transport.car_type);
-        const co2 = (transport.car_km * liters / 100) * density / 1000 * (diesel ? DIESEL_CO2 : GASOLINE_CO2);
+        const co2 = carFuelTonnes(transport.car_km, liters, transport.car_type) * (diesel ? DIESEL_CO2 : GASOLINE_CO2);
         transportCO2 += co2; transportItems.push({ estimated: !L.isNum(transport.car_l_per100km) || !['gasoline', 'diesel'].includes(transport.car_type), mode: diesel ? '柴油小汽车' : '汽油小汽车', activity: transport.car_km + ' km', co2_t: co2, factor: `${liters} L/100km × 密度 ${density} kg/L` });
       }
     }
@@ -159,7 +161,7 @@
       .filter(key => Object.hasOwn(transport, key) && transport[key] == null)
       .map(key => 'transport.' + key) : [];
     for (const [key, label, { value: factor }] of PASSENGER_MODES) {
-      if (L.isNum(transport[key]) && transport[key] > 0) { const co2 = transport[key] * factor / 1e6; transportCO2 += co2; transportItems.push({ mode: label, activity: transport[key] + ' 人公里', co2_t: co2, factor: factor + ' gCO2/人公里' }); }
+      if (L.isNum(transport[key]) && transport[key] > 0) { const co2 = passengerCO2(transport[key], factor); transportCO2 += co2; transportItems.push({ mode: label, activity: transport[key] + ' 人公里', co2_t: co2, factor: factor + ' gCO2/人公里' }); }
     }
     const transportFp = Carbon.carbonFootprint(transportCO2, opts);
     for (const item of foodItems) if (item.gha === null) foodGhaLand[item.land] = null;
@@ -253,5 +255,5 @@
       params: P.snapshot([...extraParams,...plan.rows.map((row) => P.yieldOf(yieldSet, row.id).entry.id), `eqf.${eqfSet}.crop`, `eqf.${eqfSet}.forest`, `eqf.${eqfSet}.grazing`, `eqf.${eqfSet}.fishing`, 'carbon.S', 'carbon.ocean.account', 'acct.world.2025.biocap_percapita', 'acct.china.2023.efc_percapita', 'base.residential_electricity_percapita', 'base.residential_naturalgas_percapita', 'base.residential_lpg_percapita', 'base.residential_coal_percapita', 'base.household_size', 'service.scalable_share'])
     };
   }
-  return { QUICK, QUICK_GROUPS, PROD_GROUP, PASSENGER_MODES, carDensity, calibrate, sharedAreaGha, unsupportedInputs, quickMultipliers, foodAmounts, personalInventory, personalFootprint, getNatBaseline, WORLD_BC, NAT_EFC, BUILT_FIXED, FOREST_FIXED };
+  return { QUICK, QUICK_GROUPS, PROD_GROUP, PASSENGER_MODES, carDensity, carFuelTonnes, passengerCO2, calibrate, sharedAreaGha, unsupportedInputs, quickMultipliers, foodAmounts, personalInventory, personalFootprint, getNatBaseline, WORLD_BC, NAT_EFC, BUILT_FIXED, FOREST_FIXED };
 }));

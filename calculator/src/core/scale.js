@@ -13,6 +13,9 @@
     return output;
   };
   function present(result, period = 'year') {
+    // 实测活动的期间已经固定，不能转换成年度或再次按天摊分。
+    if (result.period === 'observed') return L.clone(result);
+    if (period === 'observed') throw new Error('指定实测日需要独立的日期与活动记录。');
     const output = L.clone(result), p = period === 'day' ? 'day' : 'year';
     output.presentation = { period: p, days: 365, label: p === 'day' ? '年平均日（年值 ÷ 365）' : '年度', unit: p === 'day' ? 'gha/人·日' : 'gha/人·年' };
     if (result.by_land) output.display = { total_gha: value(result.total_gha, p), direct_gha: value(result.direct && result.direct.gha, p), planets: result.planets, overshoot_day_of_year: result.overshoot_day_of_year, by_land: Object.fromEntries(L.LANDS.map((land) => { const item = result.by_land[land] || {}; return [land, { direct_gha: value(item.direct_gha, p), allocation_gha: value(item.allocation_gha, p), total_gha: value(item.total_gha, p), share: item.share }]; })) };

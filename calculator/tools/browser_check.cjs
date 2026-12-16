@@ -964,6 +964,29 @@ async function main() {
     assert.deepStrictEqual(cityEconReload.fields, ['2702.19', 'initial', 'browser-check-sm-2020', '2021-03-30', '浏览器检查用城市 GDP 来源（测试数据）', 'https://example.org/sanming-2020-gdp'], '刷新后应恢复经济字段');
     assert.strictEqual(cityEconReload.price, 'current'); assert.deepStrictEqual(cityEconReload.saved, cityEconInput);
     assert.strictEqual(cityEconReload.production.metrics.footprintIntensity.value, cityEcon.production.metrics.footprintIntensity.value, '刷新后经济强度应一致');
+    // 实测日切换空间尺度不会更新年度缓存。退出时须恢复所选尺度，保留无效草稿和最近有效输入。
+    await evaluate(`__efTest.choose('时间尺度', 'year'); __efTest.set('GDP', '-5'); true`);
+    const scaleTransitions = [];
+    for (const [scale, period] of [['person', 'year'], ['city', 'year'], ['person', 'day'], ['city', 'day']]) {
+      const actual = await evaluate(`(async () => {
+        __efTest.choose('时间尺度', 'observed'); __efTest.choose('空间尺度', '${scale}'); __efTest.choose('时间尺度', '${period}');
+        const entry = EF.app.results().regional;
+        const { data } = await __efTest.download(() => document.getElementById('btn-export').click());
+        window.print = () => {}; document.getElementById('btn-print').click();
+        const print = document.getElementById('print-area').textContent;
+        return { scale: entry.result.scale, selected: __efTest.chosen('空间尺度'), period: entry.result.presentation.period,
+          same: JSON.stringify(data.result) === JSON.stringify(entry.result) && JSON.stringify(data.input) === JSON.stringify(entry.input),
+          gdp: data.result.economic?.production.inputs.gdp_亿元 ?? null, hasEconomic: !!data.result.economic,
+          card: !!document.querySelector('#regional-result .econ-card'), printed: print.includes('经济协同（强度与差额）'),
+          stale: __efTest.text('#regional-result').includes('结果未更新') && __efTest.field('GDP').value === '-5',
+          savedGdp: EF.app.store.get('regional').economic.gdpValue_亿元 };
+      })()`);
+      const city = scale === 'city';
+      assert.deepStrictEqual(actual, { scale, selected: scale, period, same: true, gdp: city ? 2702.19 : null, hasEconomic: city, card: city, printed: city, stale: true, savedGdp: 2702.19 });
+      scaleTransitions.push(actual);
+    }
+    await evaluate(`__efTest.set('GDP', '2702.19'); true`);
+    pass('实测日退出后城市与城市人均双向切换，保留有效年度输入、打印与导出', scaleTransitions);
     await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '年平均日').click(); true`); await sleep(150);
     const cityEconDay = await evaluate(`({ inputs: document.querySelector('#regional-result [data-econ-inputs=production]').textContent, ratio: window.EF.app.results().regional.result.economic.production.metrics.footprintIntensity.value, text: __efTest.text('#regional-result') })`);
     assert.ok(cityEconDay.inputs.includes((2702.19 / 365).toFixed(2) + ' 亿元/日') && cityEconDay.inputs.includes((cityEcon.ef / 365).toFixed(2) + ' gha/日'), cityEconDay.inputs);
@@ -1138,6 +1161,92 @@ async function main() {
     const lastExport = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then((d) => d.data.kind)`);
     assert.strictEqual(lastExport, 'case');
     pass('说明页导出最近一次计算结果', { kind: lastExport });
+
+    async function checkObservedDays() {
+      // 实测记录与年度草稿分开，打印和下载读取同一份已保存结果。
+      await viewport(1440, 950, false);
+      await load('#/personal', { clear: true });
+      const observedTools = `window.__observed = {
+        setDate(date) { const input = __efTest.field('实测日期'); __efTest.set('实测日期', date); input.dispatchEvent(new Event('change')); },
+        save() { __efTest.click('保存并核算当日活动'); },
+        async verify(kind) {
+          const entry = EF.app.results()[kind];
+          const data = (await __efTest.download(() => document.getElementById('btn-export').click())).data;
+          window.print = () => {}; document.getElementById('btn-print').click();
+          const printed = document.getElementById('print-area').textContent;
+          const report = document.querySelector('#tab-' + kind + ' .observation-report').textContent;
+          return { same: JSON.stringify(entry.result) === JSON.stringify(data.result) && JSON.stringify(entry.input) === JSON.stringify(data.input),
+            printed: printed.includes(report) && printed.includes(entry.input.date) && printed.includes(entry.result.known_gha.toFixed(8)),
+            date: entry.input.date, known: entry.result.known_gha, source: entry.input.source };
+        }
+      }; true`;
+      await evaluate(observedTools);
+      const annual = await evaluate(`EF.app.results().personal.result.total_gha`);
+      const emptyObserved = await evaluate(`(() => {
+        __efTest.choose('时间尺度', 'observed');
+        return !EF.app.results().personal && document.getElementById('btn-export').getAttribute('aria-disabled') === 'true' &&
+          document.getElementById('btn-print').getAttribute('aria-disabled') === 'true';
+      })()`);
+      assert.ok(emptyObserved);
+      const first = await evaluate(`(async () => {
+        __observed.setDate('2024-02-29');
+        __efTest.set('当日数据来源', '家庭电表与餐食记录'); __efTest.set('本人用电量', 3.25);
+        __efTest.set('公交', 5); __efTest.set('粮食（原粮）', 0.3758); __observed.save();
+        return __observed.verify('personal');
+      })()`);
+      assert.ok(first.same && first.printed && first.date === '2024-02-29');
+      await shot('10-personal-observed');
+      const invalid = await evaluate(`(() => {
+        const before = JSON.stringify(EF.app.results().personal);
+        __efTest.set('本人用电量', '-1'); __observed.save();
+        __efTest.set('本人用电量', 4); __observed.setDate(''); __observed.save();
+        return before === JSON.stringify(EF.app.results().personal) && document.querySelector('#tab-personal .observation-form').textContent.includes('真实的实测日期');
+      })()`);
+      assert.ok(invalid);
+      const second = await evaluate(`(async () => {
+        __observed.setDate('2024-03-01'); __efTest.set('本人用电量', 7); __observed.save();
+        __efTest.set('本人用电量', 9); __observed.save();
+        EF.app.store.flush(); return __observed.verify('personal');
+      })()`);
+      assert.ok(second.same && second.printed && second.known !== first.known && second.date === '2024-03-01');
+      await load('#/personal'); await evaluate(observedTools);
+      assert.deepStrictEqual(await evaluate(`__observed.verify('personal')`), second);
+      const revisit = await evaluate(`(async () => {
+        __efTest.set('已保存日期', '2024-02-29'); const entry = await __observed.verify('personal');
+        const grain = __efTest.field('粮食（原粮）').value;
+        __efTest.choose('时间尺度', 'day'); __efTest.choose('时间尺度', 'year'); __efTest.choose('时间尺度', 'day');
+        const average = __efTest.kpis('#personal-result')['人均生态足迹（年平均日）'];
+        __efTest.choose('时间尺度', 'observed'); return { entry, grain, average };
+      })()`);
+      assert.deepStrictEqual(revisit.entry, first); assert.strictEqual(revisit.grain, '0.3758');
+      assert.strictEqual(revisit.average, (annual / 365).toFixed(6));
+      pass('实测闰日、两天活动、无效草稿、重开和年度视图隔离', { first, second, annual, average: revisit.average });
+      await go('regional');
+      const city = await evaluate(`(async () => {
+        const comparison = EF.app.results().regional.result.comparison.columns.person;
+        __efTest.choose('时间尺度', 'observed'); __observed.setDate('2024-02-29');
+        __efTest.set('城市名称', '样例市'); __efTest.set('当日人口', 100); __efTest.set('当日数据来源', '生产日报');
+        __efTest.set('粮食（原粮）', 250); __observed.save(); EF.app.store.flush();
+        const r = EF.app.results().regional.result;
+        return { annual: comparison.per_capita, entry: await __observed.verify('regional'), perCapita: r.known_per_capita,
+          missing: r.energy.total_gha === null && r.economic === null && r.pressure === null && r.comparison.status === 'blocked' };
+      })()`);
+      assert.strictEqual(city.annual, annual); assert.strictEqual(city.perCapita, city.entry.known / 100);
+      assert.ok(city.entry.same && city.entry.printed && city.missing);
+      await load('#/regional'); await evaluate(observedTools);
+      assert.deepStrictEqual(await evaluate(`__observed.verify('regional')`), city.entry);
+      await shot('11-regional-observed');
+      await viewport(390, 844, true);
+      const mobileObserved = await evaluate(`__efTest.overflow()`); assert.ok(mobileObserved.sw <= mobileObserved.vw);
+      await shot('11a-regional-observed-mobile');
+      const countryPeriod = await evaluate(`(() => { __efTest.choose('空间尺度', 'country'); return EF.app.results().regional.result.presentation.period; })()`);
+      assert.strictEqual(countryPeriod, 'day');
+      await go('personal');
+      assert.deepStrictEqual(await evaluate(`__observed.verify('personal')`), first);
+      assert.strictEqual(await evaluate(`EF.app.store.get('observations').personal.records['2024-03-01'].values['housing.electricity_kWh']`), 9);
+      pass('城市指定日缺项、年度比较、JSON 与打印同源、窄屏和国家年均参照', { city, mobileObserved, countryPeriod });
+    }
+    await checkObservedDays();
 
     assert.deepStrictEqual(errors, [], '浏览器应无脚本异常或 console.error');
     report.status = 'pass';

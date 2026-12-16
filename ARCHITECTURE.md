@@ -22,7 +22,7 @@
 | 4 | `core/land.js`、`factors.js` | 六类常量、数值/地类代数、注入式因子访问 |
 | 5 | `core/carbon.js`、`energy.js`、`bio.js`、`biocapacity.js` | 碳、能源、生物资源和五类承载力服务 |
 | 6 | `core/personal.js`、`regional.js`、`contributions.js`、`legacy.js` | 个人清单/校准、城市核算、六类贡献追溯、历史能源方法 |
-| 7 | `core/national.js`、`economic_account.js`、`footprint_intensity.js`、`decoupling.js`、`scenario.js`、`scale.js`、`pressure.js` | 国家账户、经济账户、强度、脱钩、总量情景、年/日展示转换、压力指标 |
+| 7 | `core/national.js`、`economic_account.js`、`observation.js`、`footprint_intensity.js`、`decoupling.js`、`scenario.js`、`scale.js`、`pressure.js` | 国家账户、经济账户、强度、脱钩、总量情景、年/日展示转换、压力指标 |
 | 8 | `calc.js`、`cases.js`、`classroom.js` | 旧计算 facade、论文算例和课堂纯函数适配器 |
 | 9 | `store.js`、`result_center.js` | 存档降级与不可变结果快照 |
 | 10 | `ui.js`、`pages/helpers.js`、`pages/*_page.js` | 共用 DOM 组件、结果跳转、独立页面与响应式表格 |
@@ -69,7 +69,7 @@ accounts_2026 → params_registry → params facade
 
 ## 5. 年值、年平均日与压力
 
-`core/scale.js` 从年度 canonical 结果生成展示副本：年平均日 = 年值 ÷ 365。流量值同步转换，敏感性、碳区间和分项明细一并转换；人口、实际面积、活动量、因子、比例、计数和地球当量不除；重复切换幂等，导出/打印不二次除算。
+`core/scale.js` 从年度 canonical 结果生成展示副本：年平均日 = 年值 ÷ 365。`core/observation.js` 独立核算指定日期活动，只给当日已知小计；缺方法依据的固定占地、日承载力、压力与日 GDP 保持 null，不与年度或年平均日作差值。流量值同步转换，敏感性、碳区间和分项明细一并转换；人口、实际面积、活动量、因子、比例、计数和地球当量不除；重复切换幂等，导出/打印不二次除算。
 
 `core/pressure.js` 只输出可追溯指标：压力倍数 `EF/BC`、赤字 `EF−BC`、碳占比和口径/参照来源。BC 缺失或为 0 时倍数为 `null`；BC 为 0 时仍计算差额，需求缺项不用已知小计判断供需；不合成主观压力分数。
 
@@ -93,8 +93,8 @@ accounts_2026 → params_registry → params facade
 
 ## 8. 验证
 
-- 单元/属性/数据/样式/架构合同测试：`cd calculator && node --test`，当前 **130 项**（含 7 项经济数据、9 项强度、8 项脱钩、8 项情景和 5 项贡献追溯测试）。
-- 浏览器检查：`calculator/tools/browser_check.cjs`，当前 **28 条路径**，覆盖旧交互、六类、三尺度、经济强度、时间序列脱钩、国家总量情景、日值、导出/打印、缺项和移动布局；HTTP 与 `file://` 均验证。
+- 单元/属性/数据/样式/架构合同测试：`cd calculator && node --test`，当前 **135 项**（含 7 项经济数据、9 项强度、8 项脱钩、8 项情景和 5 项贡献追溯测试）。
+- 浏览器检查：`calculator/tools/browser_check.cjs`，当前 **30 条路径**，覆盖旧交互、六类、三尺度、经济强度、时间序列脱钩、国家总量情景、日值、导出/打印、缺项和移动布局；HTTP 与 `file://` 均验证。
 - 浏览器检查支持 `EF_BASE`、`EF_OUT`、`EF_REPORT`、`EF_DEVTOOLS`；输出截图和报告时不要提交本地临时报告。UI 变化保留 Before/After 截图。
 - 课堂示意图保留单个 SVG 动画：总量常显、六类依次高亮、三项构成出场、暂停续播和减少动态效果；个人/区域支持窄屏“查看结果”跳转，数据菜单支持 Escape 关闭，打印媒体只输出打印区。
 

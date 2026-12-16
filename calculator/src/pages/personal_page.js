@@ -52,14 +52,127 @@
       housing: { ...p.housing, electricity_kWh: electricityMode === 'actual' ? p.housing.electricity_kWh : null },
       transport: { ...p.transport }, scalableShare: p.opts.scalableShare, goodsLevel: p.quick.goods };
   }
+  function observationReport(result) {
+    const { activity, presentation, energy, scope, source, name, population } = result;
+    const known = activity.records.filter(row => row.status === 'known');
+    const supplied = activity.records.filter(row => row.value !== null);
+    const missing = activity.records.filter(row => row.status === 'missing').map(row => row.question);
+    const value = x => x === null ? '待补' : fmt(x, 8);
+    const metrics = [{ k: '当日已知小计', v: value(activity.known_gha), u: presentation.unit },
+      { k: '活动覆盖', v: `${known.length} / ${activity.records.length}`, u: '已换算项 / 清单项' }];
+    if (result.kind === 'regional') metrics.push({ k: '城市人均已知小计', v: value(result.known_per_capita), u: population ? `gha/人 · ${population} 人` : '当日人口待补' });
+    const rows = supplied.map(row => {
+      const liters = row.factors.find(factor => factor.id === 'car_l_per100km');
+      const fuel = liters ? `，油耗 ${liters.value === null ? '待补' : liters.value + ' ' + liters.unit}` : '';
+      return [row.question, `${row.value} ${row.unit}${fuel}`, value(row.gha), row.formula];
+    });
+    return U.card({ title: presentation.label, sub: `${name ? name + ' · ' : ''}${scope}。来源：${source}`, class: 'observation-report', icon: 'layers' }, [
+      U.kpiGrid(metrics),
+      energy.missing.length ? U.notice('warn', '当日能源有缺项', '仅计入已知活动。能源合计待补，不引用年度用量。') : null,
+      U.dataTable([{ label: '活动' }, { label: '当日原始量' }, { label: presentation.unit, num: true }, { label: '换算方法' }], rows, { label: '实测日活动换算' }),
+      missing.length ? U.notice('info', '待补活动或参数', missing.join('、')) : null,
+      ...result.notes.map(text => el('p', { class: 'compare-note', text }))
+    ]);
+  }
+  function observationEditor(kind, pane, deps) {
+    const { store, publish, prefs, savePrefs } = deps, O = EF.core.observation;
+    const personal = kind === 'personal', key = kind + 'Observed';
+    const saved = store.get('observations')?.[kind];
+    const records = Object.fromEntries(Object.entries(saved?.records || {}).filter(([date, record]) => O.isDate(date) && date === record?.date && record.period === 'observed'));
+    const sourceDefault = personal ? '本人记录（自报）' : '城市活动记录（用户填报）';
+    let last = null;
+    const status = el('p', { role: 'status', class: 'compare-note' });
+    const stale = message => { status.textContent = message + (last ? ` 结果、导出与打印仍为 ${last.input.date} 的有效记录。` : ' 尚无可导出的实测记录。'); };
+    const edited = () => stale(history.select.value ? '再次保存将更新所选日期。' : '修改后请保存并核算。');
+    const dateField = U.textField({ key: 'observed.date', type: 'date', label: '实测日期', onChange: edited });
+    const source = U.textField({ label: '当日数据来源', value: sourceDefault, onChange: edited });
+    const name = personal ? null : U.textField({ label: '城市名称', optional: true, onChange: edited });
+    const numbers = {};
+    function number(id, label, unit, rules = {}) {
+      const field = U.numberField({ key: 'observed.' + id, label, unit, optional: true, min: 0, ...rules, onChange: edited });
+      numbers[id] = field; return field.node;
+    }
+    const city = personal ? null : el('div', { class: 'row2' }, [name.node, number('population', '当日人口', '人', { min: 1, integer: true })]);
+    const sections = O.fields(kind).map(([title, group], index) => U.section({ title, open: index === 0 || personal }, [
+      el('div', { class: 'row2' }, group.map(([id, label, unit]) => number(id, label, unit)))
+    ]));
+    const history = U.selectField({ label: '已保存日期', options: [], onChange: date => load(date) });
+    function syncHistory() {
+      history.select.replaceChildren(new Option('新建记录', ''), ...Object.keys(records).sort().reverse().map(date => new Option(date, date)));
+      history.select.value = last?.input.date || '';
+    }
+    function show() {
+      U.clear(pane);
+      if (last) pane.appendChild(observationReport(last.result));
+      else pane.appendChild(U.notice('info', '尚无实测日记录', '请选择日期并填写当日活动，保存后查看已知小计。实测日与年度问卷分别保存。'));
+      publish(kind, last?.result || null, last?.input || null);
+    }
+    function remember() {
+      const all = store.get('observations') || {};
+      all[kind] = { selected: last.input.date, records }; store.save('observations', all);
+    }
+    function load(date, initial = false) {
+      const record = records[date];
+      try {
+        if (record) last = O.calculate(kind, record);
+        dateField.input.value = date; source.input.value = record?.source || sourceDefault;
+        if (name) name.input.value = record?.name || '';
+        for (const [id, field] of Object.entries(numbers)) {
+          const value = id === 'population' ? record?.population : record?.values[id];
+          field.setValue(value == null ? '' : String(value));
+        }
+        history.select.value = record ? date : '';
+        if (record) {
+          status.textContent = `已载入 ${date} 的实测记录。`;
+          if (!initial) { remember(); show(); }
+        } else if (!initial) edited();
+      } catch (error) { stale(error.message); }
+    }
+    function apply() {
+      const values = {};
+      for (const [id, field] of Object.entries(numbers)) {
+        const check = field.validate(field.input.value);
+        if (!check.ok) { stale(check.message); field.input.focus(); return; }
+        values[id] = check.value;
+      }
+      const { population, ...activities } = values;
+      try {
+        last = O.calculate(kind, { date: dateField.input.value, source: source.input.value, name: name?.input.value, population, values: activities });
+      } catch (error) { stale(error.message); return; }
+      records[last.input.date] = last.input; remember(); syncHistory(); show();
+      status.textContent = `已保存 ${last.input.date} 的实测记录。`;
+    }
+    const node = el('div', { class: 'split-form observation-form', hidden: true }, [
+      U.card({ title: '当日活动记录', sub: '每个日期单独保存。未调查留空，确认没有填 0。' }, [
+        el('div', { class: 'row2' }, [dateField.node, history.node]), city, source.node,
+        U.button({ text: '保存并核算当日活动', kind: 'primary', onClick: apply }), status
+      ]), ...sections
+    ]);
+    syncHistory();
+    if (O.isDate(saved?.selected)) load(saved.selected, true);
+    dateField.input.addEventListener('input', () => {
+      const date = dateField.input.value;
+      if (date && date !== history.select.value && (history.select.value || records[date])) load(date);
+    });
+    function control(onChange) {
+      return U.segmented({ field: '时间尺度', value: prefs[key] ? 'observed' : prefs.period,
+        options: [['year', '年度'], ['day', '年平均日'], ['observed', '指定实测日']], onChange: value => {
+          prefs[key] = value === 'observed';
+          if (!prefs[key]) prefs.period = value;
+          savePrefs(); onChange();
+        } });
+    }
+    return { node, control, show };
+  }
   function create(deps = {}) {
     const saved = deps.saved || {}, store = deps.store, publish = deps.publish || (() => {}), prefs = deps.prefs || {}, savePrefs = deps.savePrefs || (() => {});
-    let personal = restorePersonal(saved.personal), pErrors = {}, pLast = null, pValidDraft = null, personalPeriodControl = null;
+    let personal = restorePersonal(saved.personal), pErrors = {}, pLast = null, pValidDraft = null, personalPeriodControl = null, observed, resetButton;
 
   function renderPersonal(page) {
     U.clear(page); pErrors = {};
     const p = personal, pane = el('div', { class: 'split-result', id: 'personal-result', tabindex: '-1', 'aria-live': 'polite' }), changed = () => refreshPersonal(pane);
-    personalPeriodControl = U.segmented({ field: '时间尺度', value: prefs.period || 'year', options: [['year', '年度'], ['day', '年平均日']], onChange: (value) => { prefs.period = value; savePrefs(); refreshPersonal(pane, false); } });
+    observed = observationEditor('personal', pane, deps);
+    personalPeriodControl = observed.control(() => refreshPersonal(pane, !pLast));
     const num = (obj, k, o) => U.numberField({ key: k, value: obj[k], optional: true, min: 0, debounceMs: 150, onChange: errSet(pErrors, k + (o.errKey || ''), (res) => { if (res.ok) obj[k] = res.value; changed(); }), ...o }).node;
     const qSel = (st, k, hint) => { const q = C.QUICK[k]; return U.selectField({ key: k, label: q.label, hint, options: q.options.map((o) => [String(o[1]), o[0]]), value: String(st[k]), onChange: (v) => { st[k] = parseFloat(v); changed(); } }).node; };
     const grp = (kids, vis) => el('div', { class: 'stack-col', hidden: !vis }, kids);
@@ -124,14 +237,20 @@
         U.numberField({ key: 'scalableShare', label: '社会分摊中随消费缩放的比例', value: p.opts.scalableShare, min: 0, max: 1, hint: '其余按国家人均固定；GFN 未公开政府与军队的分摊公式，这是可调假设。', debounceMs: 150, onChange: errSet(pErrors, 'scalableShare', (res) => { if (res.ok) p.opts.scalableShare = res.value; changed(); }) }).node
       ])
     ]);
-    page.append(pageHead('个人研究版', '个人生态足迹（研究口径）', '快速问卷或逐项清单；清单法直接部分与校准分摊分开显示，每个参数带来源与数据年。', [U.jumpButton(() => pane), personalPeriodControl.node, U.button({ text: '恢复默认输入', icon: 'reset', kind: 'ghost', onClick: () => { const snap = Object.keys(pErrors).length ? clone(pValidDraft || PERSONAL_DEF) : clone(personal); personal = clone(PERSONAL_DEF); renderPersonal(page); U.toast('已恢复个人研究版默认输入。', { action: { label: '撤销', run: () => { personal = snap; renderPersonal(page); } } }); } })]), el('div', { class: 'split' }, [form, pane]));
+    resetButton = U.button({ text: '恢复默认输入', icon: 'reset', kind: 'ghost', onClick: () => { const snap = Object.keys(pErrors).length ? clone(pValidDraft || PERSONAL_DEF) : clone(personal); personal = clone(PERSONAL_DEF); renderPersonal(page); U.toast('已恢复个人研究版默认输入。', { action: { label: '撤销', run: () => { personal = snap; renderPersonal(page); } } }); } });
+    page.append(pageHead('个人研究版', '个人生态足迹（研究口径）', '快速问卷或逐项清单；清单法直接部分与校准分摊分开显示，每个参数带来源与数据年。', [U.jumpButton(() => pane), personalPeriodControl.node, resetButton]), el('div', { class: 'split' }, [form, observed.node, pane]));
     refreshPersonal(pane);
   }
   function refreshPersonal(pane, recalculate = true) {
+    const active = prefs.personalObserved, wasObserved = !observed.node.hidden;
+    resetButton.hidden = active;
+    observed.node.hidden = !active; document.getElementById('personal-form').hidden = active;
+    personalPeriodControl.setValue(active ? 'observed' : prefs.period);
+    if (active) { observed.show(); return; }
     const p = personal, n = Object.keys(pErrors).filter((key) => p.foodMode === 'detailed' || !key.startsWith('food.')).length;
     if (!recalculate) {
       const period = prefs.period || 'year'; if (personalPeriodControl) personalPeriodControl.setValue(period);
-      if (pLast && pLast.res && (!pLast.res.presentation || pLast.res.presentation.period !== period)) { pLast.res.presentation = { period }; publish('personal', pLast.res, pLast.input); }
+      if (pLast && pLast.res && (wasObserved || pLast.res.presentation?.period !== period)) { pLast.res.presentation = { period }; publish('personal', pLast.res, pLast.input); }
     }
     if (recalculate && !n) {
       const inp = personalInput(p);
@@ -198,5 +317,5 @@
 
     return { mount: renderPersonal, refresh: () => { const pane = document.getElementById('personal-result'); if (pane) refreshPersonal(pane, false); } };
   }
-  return { create, restorePersonal, personalInput };
+  return { create, restorePersonal, personalInput, observationEditor, observationReport };
 }));

@@ -115,7 +115,7 @@
     const factors = [manual('car_l_per100km', liters, 'L/100km')];
     if (fuel) factors.push({ ...factor(P.CO2E[type]), id: 'density.' + type, unit: 'kg/L', value: density },
       ...[fuel.ncvEntry, fuel.ccEntry, fuel.oxEntry].map(entry => factor(entry)));
-    const co2 = km === 0 ? 0 : km === null || !fuel || liters === null ? null : Energy.fuelCO2(type, km * liters / 100 * density / 1000).co2_t;
+    const co2 = km === 0 ? 0 : km === null || !fuel || liters === null ? null : Energy.fuelCO2(type, Personal.carFuelTonnes(km, liters, type)).co2_t;
     return carbonRecord({ ...fields, factors, formula: '里程 × 百公里油耗 ÷ 100 × 密度 ÷ 1000 × 低位热值 ÷ 1000 × 含碳量 × 氧化率 × 44/12' }, co2, opts);
   }
   function personalVariable(input, opts) {
@@ -147,7 +147,7 @@
     for (const [key, question, emission] of Personal.PASSENGER_MODES) {
       const value = transport[key], quantity = amount(value, key);
       rows.push(carbonRecord({ id: 'transport.' + key, question, unit: '人公里', value, factors: [factor(emission)],
-        formula: '人公里 × 排放因子 ÷ 1000000' }, quantity === null ? null : quantity * emission.value / 1e6, opts));
+        formula: '人公里 × 排放因子 ÷ 1000000' }, quantity === null ? null : Personal.passengerCO2(quantity, emission.value), opts));
     }
     return rows;
   }
@@ -260,5 +260,5 @@
         consumption: consumption ? { ...subtotalView(consumption), per_capita: consumption.per_capita, scope: consumption.scope } : null,
         supply: { ...subtotalView(supply), per_capita: supply.per_capita, carbon_supply: NA } } };
   }
-  return { personalContributions, regionalContributions, regionalSixClasses };
+  return { personalContributions, regionalContributions, regionalSixClasses, personalVariable, productRecord, electricityRecord, fuelRecord, summarize };
 }));

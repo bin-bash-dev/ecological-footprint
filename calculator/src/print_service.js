@@ -1,7 +1,7 @@
 /* 打印服务：只消费结果中心提供的快照，并复用其展示周期。 */
 (function (root) {
   'use strict';
-  function create({ P, C, Cases, Classroom, U, Scale }) {
+  function create({ P, C, Cases, Classroom, U, Scale, observationReport }) {
     const { el, fmt, pct } = U, scale = Scale || root.EF.core.scale;
     const labels = { classroom: '高中课堂版', personal: '个人研究版', regional: '区域', case: '算例复现' };
     const table = (head, rows) => U.dataTable(head, rows, { focusable: false });
@@ -154,8 +154,9 @@
       const area = document.getElementById('print-area'); clear();
       if (!target.entry) return false;
       const r = target.entry.result, period = r.presentation && r.presentation.period === 'day' ? 'day' : 'year';
-      area.append(el('h1', { text: '生态足迹计算结果 · ' + labels[target.kind] }), el('p', { class: 'mini', text: `界面版本 ${target.appVersion} · 参数版本 ${P.VERSION} · 生成时间 ${new Date().toISOString()} · 账户来源：${P.ACCOUNTS.meta.source} · 展示周期：${period === 'day' ? '年平均日（年值 ÷ 365）' : '年度'}` }));
-      if (target.kind === 'classroom') {
+      area.append(el('h1', { text: '生态足迹计算结果 · ' + labels[target.kind] }), el('p', { class: 'mini', text: `界面版本 ${target.appVersion} · 参数版本 ${P.VERSION} · 生成时间 ${new Date().toISOString()} · 账户来源：${P.ACCOUNTS.meta.source} · 展示周期：${r.period === 'observed' ? r.presentation.label : period === 'day' ? '年平均日（年值 ÷ 365）' : '年度'}` }));
+      if (r.period === 'observed') area.appendChild(observationReport(r));
+      else if (target.kind === 'classroom') {
         const scenarios = Classroom.scenarios(target.entry.input);
         area.append(el('h2', { text: '高中课堂版：可核算足迹' }), U.kpiGrid([{ k: '可核算足迹', v: fmt(r.direct_gha, 3), u: 'gha/年' }, { k: '地球当量', v: fmt(r.planets, 2), u: '按世界人均生物承载力' }, { k: '全国人均参照（非本人）', v: fmt(r.national_reference.gha, 3), u: 'gha/年' }]), table([{ label: '可核算模块' }, { label: 'gha', num: true }, { label: '占可核算足迹', num: true }], r.modules.map((m) => [m.name, fmt(m.gha, 3), pct(m.share)])), el('p', { class: 'mini', text: '只含你填的食物、家庭能源和出行；未计入项不按全国平均补。全国人均 3.570 gha 只作背景参照。' }));
         if (scenarios.actions.length) area.append(el('h2', { text: '方案情景对比' }), table([{ label: '方案' }, { label: '可核算足迹', num: true }, { label: '变化', num: true }], [['当前方案', fmt(scenarios.current.direct_gha, 3), '—'], ...[...scenarios.actions, ...(scenarios.actions.length > 1 ? [scenarios.combined] : [])].map((a) => [a.label, fmt(a.result.direct_gha, 3), U.signed(-a.directSaved, 3)])]));
