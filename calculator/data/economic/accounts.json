@@ -7,15 +7,27 @@
     "sourceId": "nefba-2026-workbook",
     "baselineSourceId": "nefba-2026-baseline",
     "country": "china",
-    "years": [2023, 2024],
-    "completeYears": [2023],
-    "estimatedTotalOnlyYears": [2024],
+    "years": [
+      2023,
+      2024
+    ],
+    "completeYears": [
+      2023
+    ],
+    "estimatedTotalOnlyYears": [
+      2024
+    ],
     "publishedPerCapitaTolerance": 0.02,
     "componentIdentityTolerance": 1e-9
   },
   "releases": [
     {
-      "region": { "id": "CN", "name": "中国", "level": "country", "parentId": null },
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
       "year": 2023,
       "aggregation": "total",
       "gdp": {
@@ -31,19 +43,38 @@
         "constantGrowthBaseYear": 2020
       },
       "sectors": [
-        { "sectorId": "primary", "sectorName": "第一产业", "valueAdded_亿元": 89755 },
-        { "sectorId": "secondary", "sectorName": "第二产业", "valueAdded_亿元": 482589 },
-        { "sectorId": "tertiary", "sectorName": "第三产业", "valueAdded_亿元": 688238 }
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 89755
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 482589
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 688238
+        }
       ],
       "population": null,
       "sourceId": "nbs-gdp-2023-initial-20240118",
       "classification": "three-sectors-2018",
       "status": "official",
       "missing": [],
-      "notes": ["仅作发布版本对照；不得与修订记录跨版本补字段。"]
+      "notes": [
+        "仅作发布版本对照；不得与修订记录跨版本补字段。"
+      ]
     },
     {
-      "region": { "id": "CN", "name": "中国", "level": "country", "parentId": null },
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
       "year": 2023,
       "aggregation": "total",
       "gdp": {
@@ -59,19 +90,41 @@
         "constantGrowthBaseYear": null
       },
       "sectors": [
-        { "sectorId": "primary", "sectorName": "第一产业", "valueAdded_亿元": 89169 },
-        { "sectorId": "secondary", "sectorName": "第二产业", "valueAdded_亿元": 475936 },
-        { "sectorId": "tertiary", "sectorName": "第三产业", "valueAdded_亿元": 729167 }
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 89169
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 475936
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 729167
+        }
       ],
       "population": null,
       "sourceId": "nbs-gdp-2023-revised-20241227",
       "classification": "three-sectors-2018",
       "status": "official",
-      "missing": ["gdp.constantGrowthRatePct", "gdp.constantGrowthBaseYear"],
-      "notes": ["修订公告未发布对应的官方实际增速；不得沿用初步核算的 5.2%，2.7% 是现价总量修订幅度。"]
+      "missing": [
+        "gdp.constantGrowthRatePct",
+        "gdp.constantGrowthBaseYear"
+      ],
+      "notes": [
+        "修订公告未发布对应的官方实际增速；不得沿用初步核算的 5.2%，2.7% 是现价总量修订幅度。"
+      ]
     },
     {
-      "region": { "id": "CN", "name": "中国", "level": "country", "parentId": null },
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
       "year": 2024,
       "aggregation": "total",
       "gdp": {
@@ -83,20 +136,327 @@
         "releaseStage": "final",
         "releaseId": "nbs-gdp-2024-final-20251226",
         "publishedAt": "2025-12-26",
-        "constantGrowthRatePct": 5.0,
+        "constantGrowthRatePct": 5,
         "constantGrowthBaseYear": 2020
       },
       "sectors": [
-        { "sectorId": "primary", "sectorName": "第一产业", "valueAdded_亿元": 91636 },
-        { "sectorId": "secondary", "sectorName": "第二产业", "valueAdded_亿元": 490305 },
-        { "sectorId": "tertiary", "sectorName": "第三产业", "valueAdded_亿元": 766125 }
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 91636
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 490305
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 766125
+        }
       ],
       "population": null,
       "sourceId": "nbs-gdp-2024-final-20251226",
       "classification": "three-sectors-2018",
       "status": "official",
       "missing": [],
-      "notes": ["现价总量与不变价增速分列；2020 基期只描述实际增速，不把现价金额标成 2020 年不变价。"]
+      "notes": [
+        "现价总量与不变价增速分列；2020 基期只描述实际增速，不把现价金额标成 2020 年不变价。"
+      ]
+    },
+    {
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
+      "year": 2018,
+      "aggregation": "total",
+      "gdp": {
+        "value": 919281,
+        "unit": "亿元",
+        "currency": "CNY",
+        "priceMode": "current",
+        "baseYear": null,
+        "releaseStage": "revised",
+        "releaseId": "nbs-gdp-2018-revised-20191122",
+        "publishedAt": "2019-11-22",
+        "constantGrowthRatePct": null,
+        "constantGrowthBaseYear": null
+      },
+      "sectors": [
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 64745
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 364835
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 489701
+        }
+      ],
+      "population": null,
+      "sourceId": "nbs-gdp-2018-revised-20191122",
+      "classification": "three-sectors-2018",
+      "status": "official",
+      "missing": [
+        "gdp.constantGrowthRatePct",
+        "gdp.constantGrowthBaseYear"
+      ],
+      "notes": [
+        "第四次全国经济普查后修订；公告未发布对应实际增速，仅作序列基期。"
+      ]
+    },
+    {
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
+      "year": 2019,
+      "aggregation": "total",
+      "gdp": {
+        "value": 986515,
+        "unit": "亿元",
+        "currency": "CNY",
+        "priceMode": "current",
+        "baseYear": null,
+        "releaseStage": "final",
+        "releaseId": "nbs-gdp-2019-final-20201230",
+        "publishedAt": "2020-12-30",
+        "constantGrowthRatePct": 6,
+        "constantGrowthBaseYear": 2015
+      },
+      "sectors": [
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 70474
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 380671
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 535371
+        }
+      ],
+      "population": null,
+      "sourceId": "nbs-gdp-2019-final-20201230",
+      "classification": "three-sectors-2018",
+      "status": "official",
+      "missing": [],
+      "notes": [
+        "官方整数分项合计比总量多 1 亿元，属于公布修约差，保留并记录容差。"
+      ],
+      "sectorSumTolerance": 1
+    },
+    {
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
+      "year": 2020,
+      "aggregation": "total",
+      "gdp": {
+        "value": 1013567,
+        "unit": "亿元",
+        "currency": "CNY",
+        "priceMode": "current",
+        "baseYear": null,
+        "releaseStage": "final",
+        "releaseId": "nbs-gdp-2020-final-20211217",
+        "publishedAt": "2021-12-17",
+        "constantGrowthRatePct": 2.2,
+        "constantGrowthBaseYear": 2015
+      },
+      "sectors": [
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 78031
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 383562
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 551974
+        }
+      ],
+      "population": null,
+      "sourceId": "nbs-gdp-2020-final-20211217",
+      "classification": "three-sectors-2018",
+      "status": "official",
+      "missing": [],
+      "notes": []
+    },
+    {
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
+      "year": 2021,
+      "aggregation": "total",
+      "gdp": {
+        "value": 1149237,
+        "unit": "亿元",
+        "currency": "CNY",
+        "priceMode": "current",
+        "baseYear": null,
+        "releaseStage": "final",
+        "releaseId": "nbs-gdp-2021-final-20221227",
+        "publishedAt": "2022-12-27",
+        "constantGrowthRatePct": 8.4,
+        "constantGrowthBaseYear": 2020
+      },
+      "sectors": [
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 83216
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 451544
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 614476
+        }
+      ],
+      "population": null,
+      "sourceId": "nbs-gdp-2021-final-20221227",
+      "classification": "three-sectors-2018",
+      "status": "official",
+      "missing": [],
+      "notes": [
+        "官方整数分项合计比总量少 1 亿元，属于公布修约差，保留并记录容差。"
+      ],
+      "sectorSumTolerance": 1
+    },
+    {
+      "region": {
+        "id": "CN",
+        "name": "中国",
+        "level": "country",
+        "parentId": null
+      },
+      "year": 2022,
+      "aggregation": "total",
+      "gdp": {
+        "value": 1204724,
+        "unit": "亿元",
+        "currency": "CNY",
+        "priceMode": "current",
+        "baseYear": null,
+        "releaseStage": "final",
+        "releaseId": "nbs-gdp-2022-final-20231229",
+        "publishedAt": "2023-12-29",
+        "constantGrowthRatePct": 3,
+        "constantGrowthBaseYear": 2020
+      },
+      "sectors": [
+        {
+          "sectorId": "primary",
+          "sectorName": "第一产业",
+          "valueAdded_亿元": 88207
+        },
+        {
+          "sectorId": "secondary",
+          "sectorName": "第二产业",
+          "valueAdded_亿元": 473790
+        },
+        {
+          "sectorId": "tertiary",
+          "sectorName": "第三产业",
+          "valueAdded_亿元": 642727
+        }
+      ],
+      "population": null,
+      "sourceId": "nbs-gdp-2022-final-20231229",
+      "classification": "three-sectors-2018",
+      "status": "official",
+      "missing": [],
+      "notes": []
     }
-  ]
+  ],
+  "growthLinks": [
+    {
+      "fromYear": 2018,
+      "toYear": 2019,
+      "baseYear": 2015,
+      "ratePct": 6,
+      "releaseId": "nbs-gdp-2019-final-20201230",
+      "releaseStage": "final",
+      "publishedAt": "2020-12-30",
+      "sourceId": "nbs-gdp-2019-final-20201230",
+      "dataCutoffAt": "2026-12-16"
+    },
+    {
+      "fromYear": 2019,
+      "toYear": 2020,
+      "baseYear": 2015,
+      "ratePct": 2.2,
+      "releaseId": "nbs-gdp-2020-final-20211217",
+      "releaseStage": "final",
+      "publishedAt": "2021-12-17",
+      "sourceId": "nbs-gdp-2020-final-20211217",
+      "dataCutoffAt": "2026-12-16"
+    },
+    {
+      "fromYear": 2020,
+      "toYear": 2021,
+      "baseYear": 2020,
+      "ratePct": 8.4,
+      "releaseId": "nbs-gdp-2021-final-20221227",
+      "releaseStage": "final",
+      "publishedAt": "2022-12-27",
+      "sourceId": "nbs-gdp-2021-final-20221227",
+      "dataCutoffAt": "2026-12-16"
+    },
+    {
+      "fromYear": 2021,
+      "toYear": 2022,
+      "baseYear": 2020,
+      "ratePct": 3,
+      "releaseId": "nbs-gdp-2022-final-20231229",
+      "releaseStage": "final",
+      "publishedAt": "2023-12-29",
+      "sourceId": "nbs-gdp-2022-final-20231229",
+      "dataCutoffAt": "2026-12-16"
+    }
+  ],
+  "decoupling": {
+    "seriesStart": 2018,
+    "seriesEnd": 2022,
+    "accountEdition": "NEFBA 2026",
+    "gapYears": [
+      {
+        "year": 2023,
+        "reason": "2023修订公告未发布对应实际增速，未沿用初步核算5.2%"
+      }
+    ]
+  }
 }

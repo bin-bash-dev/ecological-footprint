@@ -16,15 +16,16 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 test('经济数据包：来源、canonical、仓库哈希与生成文件全部通过', () => {
   const result = Verify.verifyFiles();
   assert.deepStrictEqual(result.errors, []);
-  assert.strictEqual(result.canonicalAccounts.length, 2);
+  assert.strictEqual(result.canonicalAccounts.length, 7);
   assert.strictEqual(result.canonicalAccounts.find((account) => account.year === 2023).gdp.releaseStage, 'revised');
   assert.strictEqual(result.canonicalAccounts.find((account) => account.year === 2024).gdp.releaseStage, 'final');
 });
 
 test('经济版本选择：截止日含当日、输入乱序不影响结果、同日冲突停止', () => {
-  assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-01-17').map((account) => account.gdp.releaseId), []);
-  assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-01-18').map((account) => account.gdp.releaseId), ['nbs-gdp-2023-initial-20240118']);
-  assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-12-27').map((account) => account.gdp.releaseId), ['nbs-gdp-2023-revised-20241227']);
+  assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-01-17').map((account) => account.year), [2018, 2019, 2020, 2021, 2022]);
+  assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-01-18').map((account) => account.year), [2018, 2019, 2020, 2021, 2022, 2023]);
+  assert.deepStrictEqual(Build.selectCanonicalAccounts(economic, '2024-12-27').map((account) => account.year), [2018, 2019, 2020, 2021, 2022, 2023]);
+  assert.strictEqual(Build.selectCanonicalAccounts(economic, '2024-12-27').find((account) => account.year === 2023).gdp.releaseId, 'nbs-gdp-2023-revised-20241227');
   const reversed = clone(economic); reversed.releases.reverse();
   assert.deepStrictEqual(Build.selectCanonicalAccounts(reversed).map((account) => account.gdp.releaseId), Build.selectCanonicalAccounts(economic).map((account) => account.gdp.releaseId));
   const initial = clone(economic.releases[0]), revised = clone(economic.releases[1]), final = clone(economic.releases[2]), duplicate = clone(initial);

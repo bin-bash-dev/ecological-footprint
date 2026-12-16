@@ -79,7 +79,9 @@ function validateAccounts(economic, registry) {
     if (sectorIds.join(',') !== 'primary,secondary,tertiary' || new Set(sectorIds).size !== 3) errors.push(`${at}.sectors: 必须依次含三次产业且不重复`);
     if (account.sectors.some((sector) => !isNumber(sector.valueAdded_亿元) || sector.valueAdded_亿元 < 0)) errors.push(`${at}.sectors: 增加值必须有限且非负`);
     const sectorSum = account.sectors.reduce((sum, sector) => sum + sector.valueAdded_亿元, 0);
-    if (isNumber(gdp.value) && Math.abs(sectorSum - gdp.value) > 1e-6) errors.push(`${at}.sectors: 三次产业合计 ${sectorSum} 不等于 GDP ${gdp.value}`);
+    const sectorTolerance = account.sectorSumTolerance === undefined ? 0 : account.sectorSumTolerance;
+    if (!isNumber(sectorTolerance) || sectorTolerance < 0) errors.push(`${at}.sectorSumTolerance: 必须是非负有限数`);
+    if (isNumber(gdp.value) && Math.abs(sectorSum - gdp.value) > sectorTolerance + 1e-9) errors.push(`${at}.sectors: 三次产业合计 ${sectorSum} 不等于 GDP ${gdp.value}（容差 ${sectorTolerance}）`);
   }
   try {
     const canonical = Build.selectCanonicalAccounts(economic);
@@ -88,6 +90,35 @@ function validateAccounts(economic, registry) {
   return errors;
 }
 
+function validateGrowthLinks(economic, registry) {
+  const errors = [], links = economic.growthLinks, byRelease = new Map((economic.releases || []).map((account) => [account.gdp.releaseId, account]));
+  if (!Array.isArray(links)) return ['economic.growthLinks: 必须是数组'];
+  const sourceIds = new Set((registry.sources || []).map((source) => source.id)), linkByFrom = new Map();
+  for (const [index, link] of links.entries()) {
+    const at = `growthLinks[${index}]`;
+    if (!Number.isInteger(link.fromYear) || !Number.isInteger(link.toYear) || link.toYear !== link.fromYear + 1) errors.push(`${at}: fromYear/toYear 必须连续`);
+    if (!Number.isInteger(link.baseYear)) errors.push(`${at}.baseYear: 必须是整数`);
+    if (!isNumber(link.ratePct) || link.ratePct <= -100) errors.push(`${at}.ratePct: 必须大于 -100%`);
+    if (!['initial', 'revised', 'final'].includes(link.releaseStage)) errors.push(`${at}.releaseStage: 无效发布阶段`);
+    if (!sourceIds.has(link.sourceId)) errors.push(`${at}.sourceId: 来源不存在`);
+    if (!isIsoDate(link.publishedAt) || link.dataCutoffAt !== economic.dataCutoffAt) errors.push(`${at}: 发布日期无效或截止日与经济包不一致`);
+    const source = (registry.sources || []).find((item) => item.id === link.sourceId), account = byRelease.get(link.releaseId);
+    if (!account) errors.push(`${at}.releaseId: 找不到对应 GDP 发布记录`);
+    else if (account.year !== link.toYear || account.gdp.releaseId !== link.releaseId || account.gdp.constantGrowthRatePct !== link.ratePct || account.gdp.constantGrowthBaseYear !== link.baseYear || account.gdp.publishedAt !== link.publishedAt || account.gdp.releaseStage !== link.releaseStage) errors.push(`${at}: 与对应 GDP 记录的年份、增速、基期或发布版本不一致`);
+    if (source && (source.releaseId !== link.releaseId || source.publishedAt !== link.publishedAt || !source.dataYears.includes(link.toYear) || source.dataCutoffAt !== economic.dataCutoffAt)) errors.push(`${at}.sourceId: 来源版本、年份或截止日不匹配`);
+    if (linkByFrom.has(link.fromYear)) errors.push(`${at}: 同一 fromYear 存在重复链接`);
+    linkByFrom.set(link.fromYear, link);
+  }
+  const config = economic.decoupling;
+  if (config) {
+    if (!Number.isInteger(config.seriesStart) || !Number.isInteger(config.seriesEnd) || config.seriesStart >= config.seriesEnd) errors.push('decoupling: seriesStart/seriesEnd 无效');
+    else {
+      for (let year = config.seriesStart + 1; year <= config.seriesEnd; year++) if (!linkByFrom.has(year - 1)) errors.push(`decoupling: 缺少 ${year - 1}→${year} 实际增速链接`);
+      for (const year of config.gapYears || []) if (!Number.isInteger(year.year) || linkByFrom.has(year.year - 1)) errors.push(`decoupling.gapYears: ${year.year} 缺口不能同时存在增长链接`);
+    }
+  }
+  return errors;
+}
 function componentSum(account, prefix, lands) {
   const components = account[`${prefix}_components_percapita`];
   if (!components || !lands.every((land) => isNumber(components[land]))) return null;
@@ -181,8 +212,8 @@ function verifyArtifacts(registry, root = REPO_ROOT) {
 }
 
 function verifyData(economic, registry, baselines) {
-  const sourceResult = validateSources(registry), accountErrors = validateAccounts(economic, registry), referenceErrors = validateNefbaReference(economic, registry), nefba = reconcileNefba(economic, baselines);
-  return { errors: [...sourceResult.errors, ...accountErrors, ...referenceErrors, ...nefba.errors], warnings: [], reconciliation: nefba.reconciliation, missingByYear: nefba.missingByYear };
+  const sourceResult = validateSources(registry), accountErrors = validateAccounts(economic, registry), growthErrors = validateGrowthLinks(economic, registry), referenceErrors = validateNefbaReference(economic, registry), nefba = reconcileNefba(economic, baselines);
+  return { errors: [...sourceResult.errors, ...accountErrors, ...growthErrors, ...referenceErrors, ...nefba.errors], warnings: [], reconciliation: nefba.reconciliation, missingByYear: nefba.missingByYear };
 }
 
 function verifyFiles() {
@@ -214,4 +245,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { LANDS, TRADE_LANDS, SUPPLY_LANDS, isIsoDate, validateSources, validateAccounts, validateNefbaReference, reconcileNefba, verifyArtifacts, verifyData, verifyFiles };
+module.exports = { LANDS, TRADE_LANDS, SUPPLY_LANDS, isIsoDate, validateSources, validateAccounts, validateGrowthLinks, validateNefbaReference, reconcileNefba, verifyArtifacts, verifyData, verifyFiles };

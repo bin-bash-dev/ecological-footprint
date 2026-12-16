@@ -10,7 +10,9 @@
       "version": "2023年GDP初步核算",
       "releaseId": "nbs-gdp-2023-initial-20240118",
       "publishedAt": "2024-01-18",
-      "dataYears": [2023],
+      "dataYears": [
+        2023
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "官方数值与链接引用；网站内容权利归原发布方",
@@ -28,7 +30,9 @@
       "version": "2023年GDP修订（第五次全国经济普查与自有住房服务核算改革）",
       "releaseId": "nbs-gdp-2023-revised-20241227",
       "publishedAt": "2024-12-27",
-      "dataYears": [2023],
+      "dataYears": [
+        2023
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "官方数值与链接引用；网站内容权利归原发布方",
@@ -46,7 +50,9 @@
       "version": "2024年GDP最终核实",
       "releaseId": "nbs-gdp-2024-final-20251226",
       "publishedAt": "2025-12-26",
-      "dataYears": [2024],
+      "dataYears": [
+        2024
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "官方数值与链接引用；网站内容权利归原发布方",
@@ -82,7 +88,10 @@
       "version": "Edition 2026; results and metadata version 1.0",
       "releaseId": "NEFBA-2026-1.0",
       "publishedAt": null,
-      "dataYears": [2023, 2024],
+      "dataYears": [
+        2023,
+        2024
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "CC BY-SA 4.0",
@@ -90,7 +99,11 @@
       "sha256": "26e4f5c78d9fe20cb5cd51c073815157566711b53278a1f9118d7726ab60ad1b",
       "hashScope": "original-file-bytes",
       "artifacts": [
-        { "availability": "repository", "path": "calculator/data/NEFBA_2026_public.xlsx", "sha256": "26e4f5c78d9fe20cb5cd51c073815157566711b53278a1f9118d7726ab60ad1b" }
+        {
+          "availability": "repository",
+          "path": "calculator/data/NEFBA_2026_public.xlsx",
+          "sha256": "26e4f5c78d9fe20cb5cd51c073815157566711b53278a1f9118d7726ab60ad1b"
+        }
       ]
     },
     {
@@ -102,7 +115,10 @@
       "version": "Edition 2026; baseline JSON",
       "releaseId": "NEFBA-2026-1.0",
       "publishedAt": null,
-      "dataYears": [2023, 2024],
+      "dataYears": [
+        2023,
+        2024
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "CC BY-SA 4.0",
@@ -110,7 +126,11 @@
       "sha256": "12967d2b02902bdf381b86285ef5dcb5bc794c6ef6cdb83f989a025f6a827558",
       "hashScope": "derived-file-bytes",
       "artifacts": [
-        { "availability": "repository", "path": "calculator/data/baselines_2026.json", "sha256": "12967d2b02902bdf381b86285ef5dcb5bc794c6ef6cdb83f989a025f6a827558" }
+        {
+          "availability": "repository",
+          "path": "calculator/data/baselines_2026.json",
+          "sha256": "12967d2b02902bdf381b86285ef5dcb5bc794c6ef6cdb83f989a025f6a827558"
+        }
       ]
     },
     {
@@ -122,7 +142,10 @@
       "version": "Edition 2026 release notes",
       "releaseId": "NEFBA-2026-1.0",
       "publishedAt": null,
-      "dataYears": [2023, 2024],
+      "dataYears": [
+        2023,
+        2024
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "方法链接引用；权利归原发布方",
@@ -140,7 +163,18 @@
       "version": "2015年期刊原文",
       "releaseId": "10.13989/j.cnki.0517-6611.2015.27.110",
       "publishedAt": null,
-      "dataYears": [2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013],
+      "dataYears": [
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013
+      ],
       "accessedAt": "2026-12-16",
       "dataCutoffAt": "2026-12-16",
       "license": "版权归原权利人；全文仅保留在本地忽略目录",
@@ -151,12 +185,119 @@
         "status": "missing-input",
         "formula": "EDGDP=(EF-EC)/GDP",
         "unit": "gha/万元",
-        "missing": ["EF_gha", "EC_gha"],
+        "missing": [
+          "EF_gha",
+          "EC_gha"
+        ],
         "note": "表1只公布GDP与已计算的EDGDP；反推EF-EC不是独立复算。居民消费量未做进出口调整，不作为2026账户预期值。"
       },
       "artifacts": [
-        { "availability": "local-only", "path": "docs/research/historical-papers/福建省万元GDP生态赤字动态变化及影响因素研究_薛若晗.caj", "sha256": "d0fb819d7a4079dd97e282c7d0ef5205b09f0895cd4a5cf703830fcbaa0497e5" }
+        {
+          "availability": "local-only",
+          "path": "docs/research/historical-papers/福建省万元GDP生态赤字动态变化及影响因素研究_薛若晗.caj",
+          "sha256": "d0fb819d7a4079dd97e282c7d0ef5205b09f0895cd4a5cf703830fcbaa0497e5"
+        }
       ]
+    },
+    {
+      "id": "nbs-gdp-2018-revised-20191122",
+      "title": "国家统计局关于修订2018年国内生产总值数据的公告",
+      "publisher": "国家统计局",
+      "url": "https://www.stats.gov.cn/sj/zxfb/202302/t20230203_1900533.html",
+      "sourceType": "official-web",
+      "version": "2018年GDP修订（第四次全国经济普查）",
+      "releaseId": "nbs-gdp-2018-revised-20191122",
+      "publishedAt": "2019-11-22",
+      "dataYears": [
+        2018
+      ],
+      "accessedAt": "2026-12-16",
+      "dataCutoffAt": "2026-12-16",
+      "license": "官方数值与链接引用；网站内容权利归原发布方",
+      "readingStatus": "full-text",
+      "sha256": null,
+      "hashScope": "not-archived",
+      "artifacts": []
+    },
+    {
+      "id": "nbs-gdp-2019-final-20201230",
+      "title": "国家统计局关于2019年国内生产总值（GDP）最终核实的公告",
+      "publisher": "国家统计局",
+      "url": "https://www.stats.gov.cn/xxgk/sjfb/zxfb2020/202012/t20201230_1811898.html",
+      "sourceType": "official-web",
+      "version": "2019年GDP最终核实",
+      "releaseId": "nbs-gdp-2019-final-20201230",
+      "publishedAt": "2020-12-30",
+      "dataYears": [
+        2019
+      ],
+      "accessedAt": "2026-12-16",
+      "dataCutoffAt": "2026-12-16",
+      "license": "官方数值与链接引用；网站内容权利归原发布方",
+      "readingStatus": "full-text",
+      "sha256": null,
+      "hashScope": "not-archived",
+      "artifacts": []
+    },
+    {
+      "id": "nbs-gdp-2020-final-20211217",
+      "title": "国家统计局关于2020年国内生产总值最终核实的公告",
+      "publisher": "国家统计局",
+      "url": "https://www.stats.gov.cn/xxgk/sjfb/zxfb2020/202112/t20211217_1825447.html",
+      "sourceType": "official-web",
+      "version": "2020年GDP最终核实",
+      "releaseId": "nbs-gdp-2020-final-20211217",
+      "publishedAt": "2021-12-17",
+      "dataYears": [
+        2020
+      ],
+      "accessedAt": "2026-12-16",
+      "dataCutoffAt": "2026-12-16",
+      "license": "官方数值与链接引用；网站内容权利归原发布方",
+      "readingStatus": "full-text",
+      "sha256": null,
+      "hashScope": "not-archived",
+      "artifacts": []
+    },
+    {
+      "id": "nbs-gdp-2021-final-20221227",
+      "title": "国家统计局关于2021年国内生产总值最终核实的公告",
+      "publisher": "国家统计局",
+      "url": "https://www.stats.gov.cn/xxgk/sjfb/zxfb2020/202212/t20221227_1891261.html",
+      "sourceType": "official-web",
+      "version": "2021年GDP最终核实",
+      "releaseId": "nbs-gdp-2021-final-20221227",
+      "publishedAt": "2022-12-27",
+      "dataYears": [
+        2021
+      ],
+      "accessedAt": "2026-12-16",
+      "dataCutoffAt": "2026-12-16",
+      "license": "官方数值与链接引用；网站内容权利归原发布方",
+      "readingStatus": "full-text",
+      "sha256": null,
+      "hashScope": "not-archived",
+      "artifacts": []
+    },
+    {
+      "id": "nbs-gdp-2022-final-20231229",
+      "title": "国家统计局关于2022年国内生产总值最终核实的公告",
+      "publisher": "国家统计局",
+      "url": "https://www.stats.gov.cn/sj/zxfb/202312/t20231229_1946058.html",
+      "sourceType": "official-web",
+      "version": "2022年GDP最终核实",
+      "releaseId": "nbs-gdp-2022-final-20231229",
+      "publishedAt": "2023-12-29",
+      "dataYears": [
+        2022
+      ],
+      "accessedAt": "2026-12-16",
+      "dataCutoffAt": "2026-12-16",
+      "license": "官方数值与链接引用；网站内容权利归原发布方",
+      "readingStatus": "full-text",
+      "sha256": null,
+      "hashScope": "not-archived",
+      "artifacts": []
     }
   ]
 }

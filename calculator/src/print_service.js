@@ -29,6 +29,22 @@
       appendPressure(area, r.pressure, period, unit);
       if (r.missing.length) area.appendChild(U.notice('bad', '缺项：', r.missing));
     }
+    const decouplingLabels = {
+      'absolute-decoupling': '绝对脱钩', 'relative-decoupling': '相对脱钩', 'strong-decoupling': '强脱钩', 'weak-decoupling': '弱脱钩',
+      'expansive-coupling': '扩张耦合', 'expansive-negative-decoupling': '扩张负脱钩', 'strong-negative-decoupling': '强负脱钩',
+      'weak-negative-decoupling': '弱负脱钩', 'recessive-coupling': '衰退耦合', 'recessive-decoupling': '衰退脱钩', 'stable-pressure': '压力零增长'
+    };
+    function appendDecoupling(area, dec) {
+      if (!dec) return;
+      area.appendChild(el('h2', { text: `时间序列脱钩（${dec.config.seriesStart}–${dec.config.seriesEnd}，方向方案）` }));
+      for (const basis of ['consumption', 'production']) {
+        const result = dec.directional && dec.directional[basis]; if (!result) continue;
+        area.appendChild(el('h3', { text: basis === 'consumption' ? '消费口径' : '生产口径' }));
+        area.appendChild(table([{ label: '期间' }, { label: 'ΔEF（gha）', num: true }, { label: 'EF 增长率', num: true }, { label: '实际 GDP 增长率', num: true }, { label: '弹性', num: true }, { label: '方向分类' }], result.pairs.map((pair) => [`${pair.fromYear}→${pair.toYear}`, fmt(pair.deltaEF_gha, 2), pct(pair.gEF), pct(pair.gGDP), fmt(pair.elasticity, 3), decouplingLabels[pair.classification] || '—'])));
+        area.appendChild(el('p', { class: 'mini', text: '实际 GDP 使用逐年官方实际增速链，是实量指数而非不变价金额；脱钩只描述方向与弹性，不代表政策因果。' }));
+        for (const warning of result.warnings || []) area.appendChild(U.notice('warn', null, warning));
+      }
+    }
     function appendEconomic(area, economic) {
       if (!economic) return;
       area.appendChild(el('h2', { text: '经济协同（强度与差额）' }));
@@ -72,6 +88,7 @@
       }
       appendPressure(area, pressure, period, unit);
       appendEconomic(area, display.economic || r.economic);
+      appendDecoupling(area, (display.economic || r.economic || {}).decoupling);
       appendRegionalNotices(area, r, period);
     }
     function clear() { const area = document.getElementById('print-area'); if (area) U.clear(area); }

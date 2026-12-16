@@ -22,10 +22,10 @@ test('核心 facade 保持旧接口，课堂不再读取个人私有模型', () 
   assert.strictEqual(typeof C.personalFootprint, 'function');
   assert.strictEqual(typeof C.regionalFootprint, 'function');
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const scripts = ['src/accounts_2026.js', 'src/economic_accounts.js', 'src/core/national.js', 'src/core/economic_account.js', 'src/core/footprint_intensity.js', 'src/core/scale.js', 'src/pages/regional_page.js'];
+  const scripts = ['src/accounts_2026.js', 'src/economic_accounts.js', 'src/core/national.js', 'src/core/economic_account.js', 'src/core/footprint_intensity.js', 'src/core/decoupling.js', 'src/core/scale.js', 'src/pages/regional_page.js'];
   const positions = scripts.map((script) => index.indexOf(`src="${script}"`));
   assert.ok(positions.every((position) => position >= 0)); assert.ok(positions.every((position, i) => i === 0 || position > positions[i - 1]));
-  for (const file of ['economic_account.js', 'footprint_intensity.js']) {
+  for (const file of ['economic_account.js', 'footprint_intensity.js', 'decoupling.js']) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', file), 'utf8');
     assert.ok(!source.includes('document.') && !source.includes('localStorage') && !source.includes('fetch('));
   }
@@ -181,7 +181,7 @@ test('结果中心快照不可变，序号选择最近一次有效结果', () =>
 });
 
 test('导出 payload 保持八个顶层键并携带同一结果快照', () => {
-  const result = C.personalFootprint(input()), payload = Exporter.buildPayload({ kind: 'personal', entry: { result, input: input() } }, '2026.12.16.14');
+  const result = C.personalFootprint(input()), payload = Exporter.buildPayload({ kind: 'personal', entry: { result, input: input() } }, '2026.12.16.15');
   assert.deepStrictEqual(Object.keys(payload), ['kind', 'generatedAt', 'app', 'appVersion', 'paramsVersion', 'accountsSource', 'input', 'result']);
   assert.strictEqual(payload.result.total_gha, result.total_gha); assert.deepStrictEqual(payload.result.by_land, result.by_land);
 });

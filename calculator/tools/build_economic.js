@@ -18,6 +18,8 @@ function buildPayload(economic, registry) {
     nefbaReference: economic.nefbaReference,
     canonicalIndex,
     accounts,
+    growthLinks: economic.growthLinks || [],
+    decoupling: economic.decoupling || null,
     releases: economic.releases,
     sources: registry.sources.map(({ artifacts, ...source }) => source)
   };

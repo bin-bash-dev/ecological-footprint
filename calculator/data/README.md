@@ -11,9 +11,9 @@
 
 `baselines_2026.json` 通过 [build_accounts.js](../tools/build_accounts.js) 生成 [accounts_2026.js](../src/accounts_2026.js)；不要手工修改生成文件。
 
-## 经济协同阶段 A
+## 经济协同阶段 A–C
 
-[`economic/`](economic/README.md) 保存 2023 初步/修订和 2024 最终 GDP、三次产业、统一修订截止日、NEFBA 对照与来源登记册。[build_economic.js](../tools/build_economic.js) 生成 [economic_accounts.js](../src/economic_accounts.js)，[verify_economic.js](../tools/verify_economic.js) 校验官方产业合计、NEFBA 恒等式、缺失、许可和文件哈希。该生成文件在阶段 A 不加载到页面，不改变现有计算结果。
+[`economic/`](economic/README.md) 保存 2018–2024 年 GDP 与三次产业、统一修订截止日、2019–2022 官方增速链、NEFBA 对照与来源登记册。[build_economic.js](../tools/build_economic.js) 生成 [economic_accounts.js](../src/economic_accounts.js)，[verify_economic.js](../tools/verify_economic.js) 校验官方产业合计、增速链与缺口、NEFBA 恒等式、缺失、许可和文件哈希。阶段 A 不加载页面；阶段 B/C 起由区域页使用，不改变既有生态足迹公式。
 
 ## NEFBA 2026
 

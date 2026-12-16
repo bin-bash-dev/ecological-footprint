@@ -153,6 +153,51 @@
       el('p', { class: 'compare-note', text: '生产口径差额是区域生产压力与本地供给之差，不等同于消费口径赤字；两种口径互不替代，缺数据时不判断赤字或盈余。' })
     ]);
   }
+  const DECOUPLING_LABELS = { 'absolute-decoupling': '绝对脱钩', 'relative-decoupling': '相对脱钩', 'strong-decoupling': '强脱钩', 'weak-decoupling': '弱脱钩', 'expansive-coupling': '扩张耦合', 'expansive-negative-decoupling': '扩张负脱钩', 'strong-negative-decoupling': '强负脱钩', 'weak-negative-decoupling': '弱负脱钩', 'recessive-coupling': '衰退耦合', 'recessive-decoupling': '衰退脱钩', 'stable-pressure': '压力零增长' };
+  const DECOUPLING_BASES = [['consumption', '消费口径'], ['production', '生产口径']], DECOUPLING_SCHEMES = [['directional', '方向方案'], ['tapio-2005', 'Tapio 2005']];
+  const decouplingView = { basis: 'consumption', scheme: 'directional' };
+  const labelOf = (pairs, key) => (pairs.find((item) => item[0] === key) || [])[1] || '—';
+  const ghaText = (value) => U.isNum(value) ? Math.round(value).toLocaleString('zh-CN') : '—';
+  const signedGhaText = (value) => !U.isNum(value) ? '—' : (value > 0 ? '+' : value < 0 ? '−' : '±') + Math.round(Math.abs(value)).toLocaleString('zh-CN');
+  const growthLinkLabel = (missingKey) => { const match = /^gdpGrowth:(\d+)->(\d+)$/.exec(missingKey); return match ? `${match[1]}→${match[2]} 官方实际增速` : missingKey; };
+  function decouplingBody(decoupling) {
+    const { basis, scheme } = decouplingView, result = decoupling[scheme] && decoupling[scheme][basis], config = decoupling.config, gaps = config.gapYears || [];
+    if (!result) return [U.notice('warn', '脱钩结果缺失', '当前口径与方案没有核心结果。')];
+    const gapByYear = new Map(gaps.map((gap) => [gap.year, gap.reason])), sources = (EF.economicAccounts && EF.economicAccounts.sources) || [];
+    const sourceNode = (sourceId) => { const source = sources.find((item) => item.id === sourceId), url = source && isHttpsUrl(source.url) ? source.url : null; return source && source.title ? (url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: source.title + ' ↗' }) : source.title) : (sourceId || '缺失'); };
+    const seriesRows = result.series.map((row) => ({ cls: gapByYear.has(row.year) ? 'is-gap' : null, cells: [String(row.year), ghaText(row.ef_gha), U.isNum(row.realGdpIndex) ? fmt(row.realGdpIndex, 4) : '—（缺失）', row.year === config.seriesStart ? '基年 = 1' : gapByYear.has(row.year) ? '缺口：' + gapByYear.get(row.year) : row.ef_gha === null ? 'EF 缺失' : ''] }));
+    const pairRows = result.pairs.map((pair) => [`${pair.fromYear}→${pair.toYear}`, signedGhaText(pair.deltaEF_gha), pct(pair.gEF, 2), pct(pair.gGDP, 2), fmt(pair.elasticity, 3), DECOUPLING_LABELS[pair.classification] || '—']);
+    const linkRows = result.pairs.map((pair) => [`${pair.fromYear}→${pair.toYear}`, `${shownOrMissing(pair.releaseId)} · ${ECON_STAGES[pair.releaseStage] || '缺失'}`, U.isNum(pair.baseYear) ? pair.baseYear + ' 年价格' : '—', shownOrMissing(pair.publishedAt), sourceNode(pair.sourceId), shownOrMissing(pair.dataCutoffAt)]);
+    const gapText = gaps.map((gap) => `${gap.year} 年：${gap.reason}。该年 EF 保留，实量指数缺失，不生成 ${gap.year - 1}→${gap.year} 配对。`);
+    const missing = result.missing.map(growthLinkLabel).filter((text) => !gaps.some((gap) => text.startsWith(`${gap.year - 1}→${gap.year}`))), warnings = result.warnings.filter((text) => !gaps.some((gap) => text.startsWith(`${gap.year - 1}→${gap.year}`)));
+    return [
+      gaps.length ? el('div', { 'data-decoupling-gap': gaps.map((gap) => gap.year).join(',') }, [U.notice('warn', '序列缺口（未用初步核算或旧值补齐）', gapText)]) : null,
+      missing.length ? U.notice('info', '核心缺项', missing) : null,
+      warnings.length ? U.notice('warn', '核心提示', warnings) : null,
+      el('h4', { class: 'subhead', text: `国家总量序列（${labelOf(DECOUPLING_BASES, basis)}）` }),
+      U.dataTable([{ label: '年份' }, { label: 'EF（gha，年度总量）', num: true }, { label: '实量指数（' + config.seriesStart + '=1）', num: true }, { label: '说明' }], seriesRows, { class: 'decoupling-table', wrapClass: 'decoupling-series', label: '脱钩序列' }),
+      el('h4', { class: 'subhead', text: `年度对（${labelOf(DECOUPLING_SCHEMES, scheme)}）` }),
+      U.dataTable([{ label: '期间' }, { label: 'ΔEF（gha）', num: true }, { label: 'EF 增长率 gEF', num: true }, { label: '实际 GDP 增长率 gGDP', num: true }, { label: '弹性', num: true }, { label: '状态' }], pairRows, { class: 'decoupling-table', wrapClass: 'decoupling-pairs', label: '脱钩年度对' }),
+      el('p', { class: 'compare-note', text: scheme === 'directional' ? '方向方案只识别绝对脱钩与相对脱钩；“—”表示该方案不作判定（GDP 未增长或 EF 增速不低于 GDP 增速）。' : `Tapio 2005 八态与压力零增长；弹性 0.8、1.2 边界容差 ${result.classificationTolerance === null ? '—' : result.classificationTolerance}。` }),
+      U.disclosure('实际增速链接版本与来源', 'book', [U.dataTable([{ label: '期间' }, { label: '发布版本' }, { label: '公告价格基期' }, { label: '发布日期' }, { label: '来源' }, { label: '数据截止' }], linkRows, { class: 'decoupling-table', wrapClass: 'decoupling-links', label: '实际增速链接' })]),
+      el('dl', { class: 'econ-meta' }, [['当前口径', `${labelOf(DECOUPLING_BASES, basis)} · ${labelOf(DECOUPLING_SCHEMES, scheme)}`], ['足迹账户', shownOrMissing(result.accountEdition)], ['实际 GDP', result.realGdpMethod === 'official-yoy-chain' ? '逐年官方实际增速连乘（实量指数）' : shownOrMissing(result.realGdpMethod)], ['修订策略', result.revisionPolicy === 'latest-official-at-cutoff' ? '截止日前最新官方发布' : shownOrMissing(result.revisionPolicy)], ['数据截止', shownOrMissing(result.dataCutoffAt)]].flatMap(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
+      el('p', { class: 'compare-note', text: '实量指数由逐年官方实际增速连乘得到，不是不变价 GDP 金额；各年公告价格基期不同，只用于增长率比较。EF 为年度总量，不随年平均日换算。' }),
+      el('p', { class: 'compare-note', text: '强度（EF/GDP）下降或出现脱钩，不替代压力判断：压力仍看 EF 与承载力之比（见上方环境压力）。脱钩只描述方向与弹性，不代表政策因果。' })
+    ];
+  }
+  function decouplingCard(res) {
+    const decoupling = res.economic && res.economic.decoupling;
+    if (!decoupling || !decoupling.config) return el('span', { hidden: true });
+    const config = decoupling.config, body = el('div', { class: 'decoupling-body', 'aria-live': 'polite' });
+    const renderBody = () => { U.clear(body); body.setAttribute('data-basis', decouplingView.basis); body.setAttribute('data-scheme', decouplingView.scheme); body.append(...decouplingBody(decoupling).filter(Boolean)); };
+    const basisControl = U.segmented({ field: '足迹口径', options: DECOUPLING_BASES, value: decouplingView.basis, onChange: (value) => { decouplingView.basis = value; renderBody(); } });
+    const schemeControl = U.segmented({ field: '分类方案', options: DECOUPLING_SCHEMES, value: decouplingView.scheme, onChange: (value) => { decouplingView.scheme = value; renderBody(); } });
+    renderBody();
+    return U.card({ title: `时间序列脱钩（${config.seriesStart}–${config.seriesEnd}）`, sub: '国家总量 EF 与官方实际增速链；gEF、gGDP、弹性与分类均来自核心计算', icon: 'database', class: 'decoupling-card' }, [
+      el('div', { class: 'decoupling-controls', 'data-decoupling-controls': '' }, [basisControl.node, schemeControl.node]),
+      body
+    ]);
+  }
   function renderCountryResult(pane, res, period) {
     const view = EF.core.scale.present(res, period), display = view.display, unit = period === 'day' ? 'gha/人·日' : 'gha/人·年', periodValue = (value) => EF.core.scale.valueForPeriod(value, period), pressure = res.pressure;
     const perLand = (side, land) => side && side.percapita_by_land ? side.percapita_by_land[land] : null;
@@ -161,15 +206,24 @@
       U.card({ title: '国家结果：中国（2023）', sub: 'NEFBA 2026 内置账户；国家压力默认使用消费口径', icon: 'map' }, [U.kpiGrid([{ k: '人均生产足迹', v: fmt(production.per_capita, period === 'day' ? 8 : 4), u: unit }, { k: '人均消费足迹', v: consumption ? fmt(consumption.per_capita, period === 'day' ? 8 : 4) : '—', u: unit }, { k: '人均承载力', v: fmt(biocapacity.per_capita, period === 'day' ? 8 : 4), u: unit }, { k: '压力倍数（消费 EF/BC）', v: fmt(pressure.pressure_ratio, 2), u: '需求 ÷ 承载力', tone: 'blue' }, { k: '消费口径赤字/盈余', v: fmt(periodValue(pressure.deficit_per_capita), period === 'day' ? 8 : 4), u: unit, tone: pressure.deficit_per_capita === null ? '' : pressure.deficit_per_capita > 0 ? 'bad' : 'ok' }]), el('p', { class: 'compare-note', text: view.presentation.label + '仅作展示转换；人口、比例和年度 canonical 结果不重复折算。' })]),
       U.card({ title: '六类供需（人均）', sub: '需求六类；承载力五类，碳吸收地供给不适用', icon: 'layers' }, [U.dataTable([{ label: '地类' }, { label: '生产足迹', num: true }, { label: '消费足迹', num: true }, { label: '承载力', num: true }], C.LANDS.map((land) => [C.LAND_DISPLAY_NAMES[land], fmt(perLand(production, land), period === 'day' ? 8 : 5), consumption ? fmt(perLand(consumption, land), period === 'day' ? 8 : 5) : '—', land === 'carbon' ? '不适用' : fmt(perLand(biocapacity, land), period === 'day' ? 8 : 5)]), { class: 'six-land-table', label: '国家六类供需' }), el('p', { class: 'compare-note', text: '森林承载力可服务林产品或碳吸收，但只计一次；碳吸收需求没有独立的碳吸收地供给。' })]),
       U.card({ title: '环境压力与账户核验', icon: 'globe' }, [U.kpiGrid([{ k: '碳足迹占比（生产）', v: pct(res.carbon_share), u: '碳吸收需求 ÷ 生产需求' }, { k: '消费口径碳占比', v: pct(pressure.carbon_share), u: '消费碳吸收 ÷ 消费总需求' }, { k: '人口', v: res.population.toLocaleString('zh-CN'), u: '人（不随日值换算）' }]), el('p', { class: 'compare-note', text: `公布值：生产 ${res.account.published.production_per_capita}、消费 ${res.account.published.consumption_per_capita}、承载力 ${res.account.published.biocap_per_capita} gha/人；完整分项和：生产 ${res.account.componentSums.production_per_capita}、消费 ${res.account.componentSums.consumption_per_capita}、承载力 ${res.account.componentSums.biocap_per_capita}。差异为账户舍入，不强行改平。` }), el('a', { href: res.account.url, target: '_blank', rel: 'noopener', text: '查看 NEFBA 2026 官方账户工作簿 ↗' })]),
-      economicCard(res, period, null)
+      economicCard(res, period, null),
+      decouplingCard(res)
     );
     if (res.warnings.length) pane.appendChild(U.notice('warn', '口径与限制', res.warnings));
     if (res.coverage.missing.length) pane.appendChild(U.notice('bad', '账户缺项（未用 0 或旧值填充）', res.coverage.missing));
     if (res.account.documents) pane.appendChild(U.disclosure('权威定义与版本来源', 'book', [el('ul', null, res.account.documents.map((item) => el('li', null, [el('a', { href: item.url, target: '_blank', rel: 'noopener', text: item.title + ' ↗' })])))]));
     pane.appendChild(snapshotTable(res.params) || el('span', { hidden: true }));
   }
+  function countryDecoupling() {
+    const forScheme = (classificationScheme) => ({
+      production: EF.core.decoupling.forNational(EF.economicAccounts, EF.core.national.nationalAccount, { efBasis: 'production', classificationScheme }),
+      consumption: EF.core.decoupling.forNational(EF.economicAccounts, EF.core.national.nationalAccount, { efBasis: 'consumption', classificationScheme })
+    });
+    return { config: clone(EF.economicAccounts.decoupling), directional: forScheme('directional'), 'tapio-2005': forScheme('tapio-2005') };
+  }
   function publishCountry(period) {
     const result = EF.core.footprintIntensity.attachEconomic(EF.core.national.nationalAccount({ country: 'china', year: 2023 }), EF.economicAccounts), input = { scale: 'country', country: 'china', year: 2023 };
+    if (result.economic) result.economic.decoupling = countryDecoupling();
     result.pressure = EF.core.pressure.forRegional(result); result.presentation = { period };
     rLast = { res: result, sens: null, input, error: null }; publish('regional', result, input);
   }
