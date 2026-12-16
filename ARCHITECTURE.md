@@ -16,13 +16,13 @@
 
 | 顺序 | 文件/目录 | 职责 |
 |---|---|---|
-| 1 | `accounts_2026.js` | 生成的 NEFBA 2026 基线；由 `tools/build_accounts.js` 生成 |
+| 1 | `accounts_2026.js` → `economic_accounts.js` | 生成的 NEFBA 2026 与经济基线；分别由 `build_accounts.js` / `build_economic.js` 生成 |
 | 2 | `params_registry.js` → `params.js` | 参数注册实现与旧 `EF.params` facade |
 | 3 | `version.js` | 浏览器界面版本；与 `package.json` 由测试校验 |
 | 4 | `core/land.js`、`factors.js` | 六类常量、数值/地类代数、注入式因子访问 |
 | 5 | `core/carbon.js`、`energy.js`、`bio.js`、`biocapacity.js` | 碳、能源、生物资源和五类承载力服务 |
 | 6 | `core/personal.js`、`regional.js`、`legacy.js` | 个人清单/校准、城市核算、历史能源方法 |
-| 7 | `core/national.js`、`scale.js`、`pressure.js` | 国家账户适配、年/日展示转换、压力指标 |
+| 7 | `core/national.js`、`economic_account.js`、`footprint_intensity.js`、`scale.js`、`pressure.js` | 国家账户、经济账户、强度、年/日展示转换、压力指标 |
 | 8 | `calc.js`、`cases.js`、`classroom.js` | 旧计算 facade、论文算例和课堂纯函数适配器 |
 | 9 | `store.js`、`result_center.js` | 存档降级与不可变结果快照 |
 | 10 | `ui.js`、`pages/helpers.js`、`pages/*_page.js` | 共用 DOM 组件、结果跳转、独立页面与响应式表格 |
@@ -40,6 +40,7 @@ accounts_2026 → params_registry → params facade
                          ↘ bio → biocapacity → regional
                          ↘ legacy（历史算例专用）
        national（账户适配，不调用城市公式）
+       economic_account → footprint_intensity（经济版本与纯强度服务）
        scale / pressure（纯展示与指标服务）
 
        calc facade → cases / classroom
@@ -63,7 +64,7 @@ accounts_2026 → params_registry → params facade
 - 个人 `by_land[land]` 含 `direct_gha`、`allocation_gha`、`total_gha`、`share` 和 `method`。校准差额按中国 2023 年消费六类构成分摊；这是本项目估算，不是官方个人分解。负差额有显式状态和警告，不静默生成负地类。
 - `nationalAccount` 直接适配账户分项。国家分项同时提供总量 `gha_by_land` 和人均 `percapita_by_land`，人口只乘一次；国家压力默认消费口径，城市压力默认生产口径。
 - `bc.gha_by_land.carbon` 为 `null`/`not_applicable`，因为承载力没有独立碳吸收地供给；森林承载力只计一次。
-- `result_center` 用单调序号保存 `{result,input,sequence}` 的深拷贝。无效输入不会覆盖最后有效快照；区域尺度从独立的最后有效城市输入生成，国家账户独立计算；周期只更新同一快照的展示元数据。导出和打印读取同一快照，不能从另一份表单状态重算；重置后的撤销只恢复最后成功提交的完整表单，计算异常不保存；快照撤销或无结果打印会清空打印区。旧区域结果的 `_raw` 仅作非枚举兼容出口，新内部计算不读取它。
+- `result_center` 用单调序号保存 `{result,input,sequence}` 的深拷贝；区域经济结果作为同一 `regional` 结果的可选 `economic` 属性，不建立第二份快照。无效输入不会覆盖最后有效快照；区域尺度从独立的最后有效城市输入生成，国家账户独立计算；周期只更新同一快照的展示元数据。导出和打印读取同一快照，不能从另一份表单状态重算；重置后的撤销只恢复最后成功提交的完整表单，计算异常不保存；快照撤销或无结果打印会清空打印区。旧区域结果的 `_raw` 仅作非枚举兼容出口，新内部计算不读取它。
 
 ## 5. 年值、年平均日与压力
 
@@ -91,14 +92,14 @@ accounts_2026 → params_registry → params facade
 
 ## 8. 验证
 
-- 单元/属性/数据/样式/架构合同测试：`cd calculator && node --test`，当前 **85 项**（含 7 项经济数据合同测试）。
-- 浏览器检查：`calculator/tools/browser_check.cjs`，当前 **22 条路径**，覆盖旧交互、六类、三尺度、日值、导出/打印、缺项和移动布局；HTTP 与 `file://` 均验证。
+- 单元/属性/数据/样式/架构合同测试：`cd calculator && node --test`，当前 **92 项**（含 7 项经济数据合同测试和 7 项强度测试）。
+- 浏览器检查：`calculator/tools/browser_check.cjs`，当前 **24 条路径**，覆盖旧交互、六类、三尺度、经济强度、日值、导出/打印、缺项和移动布局；HTTP 与 `file://` 均验证。
 - 浏览器检查支持 `EF_BASE`、`EF_OUT`、`EF_REPORT`、`EF_DEVTOOLS`；输出截图和报告时不要提交本地临时报告。UI 变化保留 Before/After 截图。
 - 课堂示意图保留单个 SVG 动画：总量常显、六类依次高亮、三项构成出场、暂停续播和减少动态效果；个人/区域支持窄屏“查看结果”跳转，数据菜单支持 Escape 关闭，打印媒体只输出打印区。
 
 ## 9. 本轮不做的扩展
 
-GDP、万元 GDP 足迹、产业利用率、产业结构优化、经济—环境综合评分和实时抓取不在当前已发布计算范围内。经济协同阶段 A 只新增 `data/economic/`、生成器、校验器和未加载的 `src/economic_accounts.js`；阶段 B 验收后才接入核心与区域页面，不改课堂和既有核心公式。公式、来源和引用证据见[经济协同扩展模型与数据来源报告](docs/经济协同扩展模型与数据来源报告.md)。
+阶段 B 增加有来源的 GDP 与总账户强度，接入现有区域页；城市 GDP 来源由用户提供且标 unverified，国家使用审核 canonical 数据。产业利用率、产业结构优化、经济—环境综合评分、时间序列脱钩和实时抓取仍不在本阶段实现。核心服务保持无 DOM，个人区域尺度不生成经济强度，不改课堂和既有核心公式。公式、来源和引用证据见[经济协同扩展模型与数据来源报告](docs/经济协同扩展模型与数据来源报告.md)。
 
 ## 10. 不可破坏的边界
 

@@ -1,28 +1,12 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const EconomicAccount = require('../src/core/economic_account.js');
 
 const DATA_DIR = path.join(__dirname, '..', 'data', 'economic');
 const OUTPUT = path.join(__dirname, '..', 'src', 'economic_accounts.js');
 
-function canonicalKey(account) {
-  return [account.region.id, account.year, account.aggregation, account.gdp.priceMode, account.classification].join('|');
-}
-
-function selectCanonicalAccounts(economic, cutoff = economic.dataCutoffAt) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) throw new Error('dataCutoffAt 必须是 ISO 日期');
-  const selected = new Map(), seenReleaseDates = new Set();
-  for (const account of economic.releases) {
-    const publishedAt = account.gdp.publishedAt;
-    if (account.status !== 'official' || publishedAt > cutoff) continue;
-    const key = canonicalKey(account), dateKey = `${key}|${publishedAt}`;
-    if (seenReleaseDates.has(dateKey)) throw new Error(`同一 canonical 键存在同日冲突：${key} / ${publishedAt}`);
-    seenReleaseDates.add(dateKey);
-    const previous = selected.get(key);
-    if (!previous || publishedAt > previous.gdp.publishedAt) selected.set(key, account);
-  }
-  return [...selected.values()].sort((a, b) => canonicalKey(a).localeCompare(canonicalKey(b)) || a.gdp.releaseId.localeCompare(b.gdp.releaseId));
-}
+const canonicalKey = EconomicAccount.canonicalKey, selectCanonicalAccounts = EconomicAccount.selectCanonicalAccounts;
 
 function buildPayload(economic, registry) {
   const accounts = selectCanonicalAccounts(economic);

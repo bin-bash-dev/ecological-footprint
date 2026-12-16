@@ -154,6 +154,8 @@ a { color: var(--brand); text-underline-offset: 2px; } a:hover { color: var(--br
 .kpi { display: grid; align-content: start; gap: .15rem; padding: var(--sp-3) var(--sp-4); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); }
 .kpi-k { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); } .kpi-v { font-size: var(--fs-2xl); font-weight: 800; line-height: 1.15; color: var(--brand-strong); } .kpi-u { font-size: var(--fs-xs); color: var(--muted); }
 .kpi.tone-bad .kpi-v { color: var(--red); } .kpi.tone-ok .kpi-v { color: var(--brand); } .kpi.tone-blue .kpi-v { color: var(--blue); }
+.econ-basis { display: grid; gap: var(--sp-2); min-width: 0; } .econ-basis + .econ-basis { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); } .econ-card .notice { margin-bottom: var(--sp-2); }
+.econ-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-sm); } .econ-meta dt { font-weight: 600; color: var(--muted); } .econ-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .table-wrap { max-width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); } .table-wrap:focus-visible { box-shadow: var(--focus-ring); }
 .table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-sm); } .table caption { text-align: left; padding: var(--sp-2) var(--sp-3); font-weight: 700; }
 .table th, .table td { padding: .5rem .7rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }

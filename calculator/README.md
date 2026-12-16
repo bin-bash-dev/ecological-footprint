@@ -92,7 +92,7 @@ node --test
 ## 参数版本
 
 - 参数库版本：`2026.12.15.2`（旧课堂消费份额参数已停用，仅保留方法史记录）。
-- 界面版本：`2026.12.16.13`（`package.json`、`src/version.js` 与页脚显示；导出 JSON 的 `appVersion`；浏览器检查读取 `package.json`）。
+- 界面版本：`2026.12.16.14`（`package.json`、`src/version.js` 与页脚显示；导出 JSON 的 `appVersion`；浏览器检查读取 `package.json`）。
 - 官方统计基线：国家统计局《中国统计年鉴2025》表 6-4、6-9、6-14（2024 食品消费）和表 9-13（2023 人均生活用电 997 kWh、天然气 43.4 m³、液化石油气 17.3 kg、煤炭 31 kg），均已核读官方原表。食品量不含在外饮食，且不是高中生专属均值。
 - 账户基线：约克大学与冰岛大学为 FoDaFo 编制的 2026 版国家生态足迹与生物承载力账户公开工作簿，覆盖 1961—2025 年。
 - 2023 年是工作簿中分地类数据完整的最后一个年份；2024、2025 年质量标记为 `E`（估计）。
@@ -111,7 +111,7 @@ calculator/
 │   ├── params_registry.js     参数注册、来源与查询实现
 │   ├── params.js              参数服务兼容 facade
 │   ├── version.js             浏览器界面版本
-│   ├── economic_accounts.js   阶段 A 经济数据（自动生成，尚未在页面加载）
+│   ├── economic_accounts.js   经济数据（自动生成，阶段 B 起加载）
 │   ├── core/                  无 DOM 纯服务：地类、碳、能源、生物资源、承载力、个人、区域、国家、日值、压力
 │   ├── calc.js                计算服务兼容 facade
 │   ├── cases.js               三个算例及逐步修正（UMD）
@@ -126,12 +126,12 @@ calculator/
 │   ├── footprint_diagram.js   课堂生态足迹示意图与动画
 │   ├── classroom_ui.js        高中课堂版双模式界面
 │   └── app.js                 唯一依赖装配与启动组合根
-├── tests/                     85 项 node:test 测试（原 78 项 + 7 项经济数据合同测试）
+├── tests/                     92 项 node:test 测试（原 78 项 + 7 项经济数据合同测试 + 7 项强度测试）
 ├── tools/
 │   ├── build_accounts.js      baselines JSON → accounts_2026.js
-│   ├── build_economic.js      经济审核 JSON → economic_accounts.js（阶段 A 未加载）
+│   ├── build_economic.js      经济审核 JSON → economic_accounts.js
 │   ├── verify_economic.js     经济来源、版本、哈希与 NEFBA 对照校验
-│   └── browser_check.cjs      Chromium DevTools 二十二条路径验证
+│   └── browser_check.cjs      Chromium DevTools 二十四条路径验证
 ├── data/                      NEFBA 工作簿、基线 JSON 与 economic/；MEE 文件仅本地保留
 ├── screenshots/               浏览器验证截图
 ```
@@ -158,7 +158,7 @@ node tools/build_economic.js
 node tools/verify_economic.js
 ```
 
-`build_accounts.js` 读取 `data/baselines_2026.json` 并重写 `src/accounts_2026.js`。原始工作簿到 `baselines_2026.json` 的提取属于一次性数据整理，脚本未包含在工作簿读取流程中。`build_economic.js` 是同类离线数据生成器；阶段 A 的 `economic_accounts.js` 尚未加载到页面。
+`build_accounts.js` 读取 `data/baselines_2026.json` 并重写 `src/accounts_2026.js`。原始工作簿到 `baselines_2026.json` 的提取属于一次性数据整理，脚本未包含在工作簿读取流程中。`build_economic.js` 是同类离线数据生成器；阶段 A 不加载，阶段 B 起由区域页使用。
 
 ## 课堂示意图与动画
 
@@ -189,7 +189,7 @@ node --test
 
 ## 浏览器验证
 
-`tools/browser_check.cjs` 通过 Chromium DevTools 协议验证二十二条路径，并记录脚本异常与 `console.error`。原有十二条路径的行为全部保留，并新增以下检查：
+`tools/browser_check.cjs` 通过 Chromium DevTools 协议验证二十四条路径，并记录脚本异常与 `console.error`。原有十二条路径的行为全部保留，并新增以下检查：
 
 - 页面标签的键盘操作与 hash 路由；
 - 学生向导完整流程，以及揭晓前不出现结果数值、不能导出；
@@ -208,6 +208,8 @@ node --test
 - 说明页导出最近一次结果；
 - 个人完整六类、估算分摊、环境压力和年平均日；
 - 区域个人/城市/国家三尺度、国家账户六类供需、日值导出与打印；
+- 国家经济强度：数值与核心一致、日值只换算输入流量、比率不变、导出快照、个人尺度不附加；
+- 城市经济数据：缺项、无效输入保护、有效 GDP 来源计算、刷新保存、键盘与 390px 布局；
 - 六类表在 390px 下使用卡片式行布局。
 
 验证前先启动本地服务和 Chromium：

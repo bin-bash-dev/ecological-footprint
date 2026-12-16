@@ -29,6 +29,25 @@
       appendPressure(area, r.pressure, period, unit);
       if (r.missing.length) area.appendChild(U.notice('bad', '缺项：', r.missing));
     }
+    function appendEconomic(area, economic) {
+      if (!economic) return;
+      area.appendChild(el('h2', { text: '经济协同（强度与差额）' }));
+      for (const basis of ['production', 'consumption']) {
+        const side = economic[basis]; if (!side) continue;
+        const metrics = side.metrics, source = side.sources && side.sources.gdp;
+        area.appendChild(U.card({ title: basis === 'production' ? '生产口径' : '消费口径', sub: `${side.gdpReleaseId || 'GDP 待补'} · 截止日 ${side.dataCutoffAt || 'missing'}` }, [
+          U.kpiGrid([
+            { k: '万元 GDP 生态足迹', v: fmt(metrics.footprintIntensity.value, 8), u: metrics.footprintIntensity.unit },
+            { k: side.deficitLabel, v: fmt(metrics.deficitIntensity.value, 8), u: metrics.deficitIntensity.unit },
+            { k: '每 gha 经济产出', v: fmt(metrics.economicOutputPerGha.value, 4), u: metrics.economicOutputPerGha.unit }
+          ]),
+          el('p', { class: 'mini', text: `${side.inputs.gdp_亿元 === null ? 'GDP 缺失' : `GDP ${side.inputs.gdp_亿元} 亿元`}；比率不随年/日展示换算。${side.estimated ? ' 含估计值。' : ''}` }),
+          source && source.url ? el('a', { href: source.url, target: '_blank', rel: 'noopener', text: `GDP 来源：${source.title || side.gdpReleaseId} ↗` }) : null,
+          side.missing.length ? U.notice('warn', '经济缺项（未填零）', side.missing) : null,
+          ...(side.warnings || []).map((warning) => U.notice('info', null, warning))
+        ]));
+      }
+    }
     function printRegional(area, r, period) {
       const view = scale.present(r, period), display = view.display || {}, unit = period === 'day' ? 'gha/人·日' : 'gha/人·年', digits = period === 'day' ? 8 : 4, country = r.scale === 'country';
       const production = display.ef_production || r.ef_production, consumption = display.ef_consumption || r.ef_consumption;
@@ -51,6 +70,7 @@
         area.append(table([{ label: '地类' }, { label: '足迹（' + unit + '）', num: true }, { label: '承载力（' + unit + '）', num: true }], C.LANDS.map((land) => [landName(land), fmt(perLand(production, r.ef_production, land), digits), land === 'carbon' ? '不适用' : fmt(bcPerPerson(land), digits)])));
       }
       appendPressure(area, pressure, period, unit);
+      appendEconomic(area, display.economic || r.economic);
       appendRegionalNotices(area, r, period);
     }
     function clear() { const area = document.getElementById('print-area'); if (area) U.clear(area); }

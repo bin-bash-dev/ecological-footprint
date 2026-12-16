@@ -698,11 +698,30 @@ async function main() {
     assert.ok(Math.abs(country.consumption - 3.5678) < 0.0001 && Math.abs(country.bc - 0.7903) < 0.0001);
     assert.strictEqual(country.carbonBc, null); assert.ok(country.ratio > 4 && country.carbonShare > 0.7 && country.carbonShare < 0.8);
     assert.ok(country.text.includes('国家结果：中国') && country.text.includes('不适用') && country.text.includes('消费口径'));
+    const countryEcon = await evaluate(`(() => { const r = window.EF.app.results().regional.result, core = window.EF.core.footprintIntensity.attachEconomic(window.EF.core.national.nationalAccount({ country: 'china', year: 2023 }), window.EF.economicAccounts).economic; return { econ: r.economic, core, ef: { production: r.ef_production.gha, consumption: r.ef_consumption.gha }, bc: r.bc.gha, text: __efTest.text('#regional-result') }; })()`);
+    for (const basis of ['production', 'consumption']) {
+      const side = countryEcon.econ[basis], gdp10k = side.inputs.gdp_亿元 * 10000;
+      assert.strictEqual(side.inputs.gdp_亿元, 1294272); assert.strictEqual(side.gdpReleaseId, 'nbs-gdp-2023-revised-20241227'); assert.deepStrictEqual(side.missing, []);
+      for (const metric of ['footprintIntensity', 'deficitIntensity', 'economicOutputPerGha']) { assert.strictEqual(side.metrics[metric].value, countryEcon.core[basis].metrics[metric].value, basis + '.' + metric + ' 应与核心一致'); assert.ok(countryEcon.text.includes(side.metrics[metric].value.toFixed(4)), '国家页应显示 ' + basis + '.' + metric); }
+      assert.ok(Math.abs(side.metrics.footprintIntensity.value - countryEcon.ef[basis] / gdp10k) < 1e-12 && Math.abs(side.metrics.deficitIntensity.value - (countryEcon.ef[basis] - countryEcon.bc) / gdp10k) < 1e-12 && Math.abs(side.metrics.economicOutputPerGha.value - gdp10k / countryEcon.ef[basis]) < 1e-9);
+    }
+    assert.ok(countryEcon.text.includes('经济强度（GDP）') && countryEcon.text.includes('消费口径生态赤字/盈余强度') && countryEcon.text.includes('生产压力与区域供给差额强度') && countryEcon.text.includes('国家统计局关于修订2023年国内生产总值数据的公告') && countryEcon.text.includes('修订 · nbs-gdp-2023-revised-20241227') && countryEcon.text.includes('官方发布值') && countryEcon.text.includes('gha/万元') && countryEcon.text.includes('万元/gha'));
+    assert.ok(!countryEcon.text.includes('后续经济扩展接口'), '国家页不应保留经济占位卡');
+    await evaluate(`document.querySelector('#regional-result .econ-card').scrollIntoView({ block: 'start' }); true`);
+    await shot('14-country-economic');
+    await evaluate(`window.scrollTo(0, 0); true`);
     await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '年平均日').click(); true`); await sleep(150);
     const countryDay = await evaluate(`(() => { const r = window.EF.app.results().regional.result; return { period: r.presentation.period, population: r.population, annual: r.ef_consumption.per_capita, text: __efTest.text('#regional-result') }; })()`);
     assert.strictEqual(countryDay.period, 'day'); assert.strictEqual(countryDay.population, 1454060000); assert.ok(countryDay.text.includes('年平均日') && countryDay.text.includes('gha/人·日'));
     const countryExport = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({ data }) => ({ scale: data.result.scale, period: data.result.presentation.period, annual: data.result.ef_consumption.per_capita }))`);
     assert.deepStrictEqual(countryExport, { scale: 'country', period: 'day', annual: countryDay.annual });
+    const countryEconDay = await evaluate(`(() => { const r = window.EF.app.results().regional.result, d = window.EF.core.scale.present(r, 'day').display.economic.consumption; return { gdpDay: d.inputs.gdp_亿元, efDay: d.inputs.ef_gha, ratioDay: d.metrics.footprintIntensity.value, ratio: r.economic.consumption.metrics.footprintIntensity.value, gdp: r.economic.consumption.inputs.gdp_亿元, ef: r.economic.consumption.inputs.ef_gha, inputs: document.querySelector('#regional-result [data-econ-inputs=consumption]').textContent, text: __efTest.text('#regional-result') }; })()`);
+    assert.strictEqual(countryEconDay.gdp, 1294272, '年度 canonical GDP 不应被日值覆盖'); assert.ok(Math.abs(countryEconDay.gdpDay - countryEconDay.gdp / 365) < 1e-9 && Math.abs(countryEconDay.efDay - countryEconDay.ef / 365) < 1e-6);
+    assert.strictEqual(countryEconDay.ratioDay, countryEconDay.ratio, '日值视图比率不变');
+    assert.ok(countryEconDay.inputs.includes((countryEconDay.gdp / 365).toFixed(2) + ' 亿元/日') && countryEconDay.inputs.includes((countryEconDay.ef / 365).toFixed(2) + ' gha/日') && !countryEconDay.inputs.includes((countryEconDay.gdp / 365 / 365).toFixed(2)), '日值输入流量只换算一次：' + countryEconDay.inputs);
+    assert.ok(countryEconDay.text.includes(countryEconDay.ratio.toFixed(4)));
+    const countryEconExport = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({ data }) => ({ period: data.result.presentation.period, gdp: data.result.economic.consumption.inputs.gdp_亿元, intensity: data.result.economic.consumption.metrics.footprintIntensity.value, production: data.result.economic.production.metrics.deficitIntensity.value, releaseId: data.result.economic.consumption.gdpReleaseId }))`);
+    assert.deepStrictEqual(countryEconExport, { period: 'day', gdp: 1294272, intensity: countryEcon.econ.consumption.metrics.footprintIntensity.value, production: countryEcon.econ.production.metrics.deficitIntensity.value, releaseId: 'nbs-gdp-2023-revised-20241227' });
     const countryPrint = await evaluate(`(() => { const r = window.EF.app.results().regional.result; window.print = () => {}; document.getElementById('btn-print').click(); return { text: __efTest.text('#print-area'), expected: (r.ef_consumption.per_capita / 365).toFixed(8) }; })()`);
     assert.ok(countryPrint.text.includes('区域：中国') && countryPrint.text.includes(countryPrint.expected) && countryPrint.text.includes('消费足迹') && countryPrint.text.includes('不适用'), '国家打印应包含消费日值和碳供给不适用');
     await go('personal');
@@ -713,8 +732,66 @@ async function main() {
     await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '个人（区域人均）').click(); true`); await sleep(300);
     const person = await evaluate(`(() => { const r = window.EF.app.results().regional.result; return { scale: r.scale, reference: r.pressure.reference, text: __efTest.text('#regional-result') }; })()`);
    assert.strictEqual(person.scale, 'person'); assert.ok(person.reference.includes('世界人均') && person.text.includes('个人尺度边界'));
+    assert.deepStrictEqual(await evaluate(`({ economic: 'economic' in window.EF.app.results().regional.result, card: !!document.querySelector('#regional-result .econ-card') })`), { economic: false, card: false }, '个人尺度不显示经济卡');
     await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '年度').click(); true`); await sleep(100);
     pass('国家账户、个人区域尺度、年平均日与导出打印', { consumption: country.consumption, biocapacity: country.bc, carbon_bc: country.carbonBc, day_period: countryDay.period });
+    pass('国家经济强度：数值与核心一致、日值输入流量只换算一次、比率不变、导出快照与个人尺度不附加', { consumption: countryEcon.econ.consumption.metrics, production: countryEcon.econ.production.metrics, day_gdp: countryEconDay.gdpDay });
+
+    // 10c. 城市经济数据：缺项 → 无效输入保护 → 有效 GDP 来源 → 计算 → 刷新保存；键盘与 390px
+    await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '城市').click(); true`); await sleep(300);
+    await evaluate(`__efTest.closeToasts(); __efTest.click('载入三明 2020 转录数据'); true`); await sleep(500);
+    const cityEconMissing = await evaluate(`(() => { const r = window.EF.app.results().regional.result; return { scale: r.scale, production: r.economic.production, consumption: r.economic.consumption, savedGdp: window.EF.app.store.get('regional').economic.gdpValue_亿元, gdpField: __efTest.field('GDP').value, text: __efTest.text('#regional-result') }; })()`);
+    assert.strictEqual(cityEconMissing.scale, 'city'); assert.strictEqual(cityEconMissing.savedGdp, null); assert.strictEqual(cityEconMissing.gdpField, '', '预置不应沿用旧 GDP');
+    assert.strictEqual(cityEconMissing.production.inputs.gdp_亿元, null); assert.ok(['footprintIntensity', 'deficitIntensity', 'economicOutputPerGha'].every((m) => cityEconMissing.production.metrics[m].value === null && cityEconMissing.consumption.metrics[m].value === null), '缺 GDP 时不应计算经济强度');
+    assert.ok(['economic.gdpValue_亿元', 'economic.releaseStage', 'economic.releaseId', 'economic.publishedAt', 'economic.sourceTitle', 'economic.sourceUrl', 'gdp'].every((k) => cityEconMissing.production.missing.includes(k)), JSON.stringify(cityEconMissing.production.missing));
+    assert.ok(cityEconMissing.consumption.missing.includes('ef_consumption'));
+    assert.ok(cityEconMissing.text.includes('经济缺项（未用 0 或旧值填充）') && cityEconMissing.text.includes('GDP 数值') && cityEconMissing.text.includes('来源 URL（HTTPS）') && cityEconMissing.text.includes('未提供调入调出，消费口径不可用；不回退生产口径'));
+    await evaluate(`document.querySelector('#regional-form [data-section=economic]').open = true; true`);
+    const econKeys = await evaluate(`(async () => { const k = (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); return new Promise((r) => setTimeout(r, 150)); }; __efTest.fieldNode('价格口径').querySelector('[role=radio][aria-checked=true]').focus(); await k('ArrowRight'); const a = [__efTest.chosen('价格口径'), document.activeElement.dataset.value, __efTest.fieldNode('不变价基期').hidden]; await k('ArrowLeft'); const b = [__efTest.chosen('价格口径'), __efTest.fieldNode('不变价基期').hidden]; const tabbable = ['GDP', '发布阶段', '发布版本号', '发布日期', '来源标题', '来源 URL'].every((label) => __efTest.field(label).tabIndex >= 0 && !__efTest.field(label).disabled); return { a, b, tabbable }; })()`);
+    assert.deepStrictEqual(econKeys, { a: ['constant', 'constant', false], b: ['current', true], tabbable: true }, '价格口径应可用方向键切换并联动基期字段');
+    await evaluate(`__efTest.set('GDP', '-5'); __efTest.set('来源 URL', 'http://example.com/report'); __efTest.set('发布日期', '2021-02-30'); true`); await sleep(400);
+    const cityEconInvalid = await evaluate(`({ gdp: __efTest.field('GDP').getAttribute('aria-invalid'), url: __efTest.fieldNode('来源 URL').querySelector('.field-error').textContent, date: __efTest.fieldNode('发布日期').querySelector('.field-error').textContent, stale: __efTest.text('#regional-result').includes('结果未更新'), saved: window.EF.app.store.get('regional').economic, resultGdp: window.EF.app.results().regional.result.economic.production.inputs.gdp_亿元 })`);
+    assert.strictEqual(cityEconInvalid.gdp, 'true'); assert.ok(cityEconInvalid.url.includes('https://') && cityEconInvalid.date.includes('YYYY-MM-DD') && cityEconInvalid.stale);
+    assert.strictEqual(cityEconInvalid.saved.gdpValue_亿元, null); assert.strictEqual(cityEconInvalid.saved.sourceUrl, ''); assert.strictEqual(cityEconInvalid.resultGdp, null, '无效经济输入不应进入结果或存档');
+    const cityEconInput = { gdpValue_亿元: 2702.19, priceMode: 'current', baseYear: null, releaseStage: 'initial', releaseId: 'browser-check-sm-2020', publishedAt: '2021-03-30', sourceTitle: '浏览器检查用城市 GDP 来源（测试数据）', sourceUrl: 'https://example.org/sanming-2020-gdp' };
+    await evaluate(`__efTest.set('GDP', '2702.19'); __efTest.set('发布阶段', 'initial'); __efTest.set('发布版本号', 'browser-check-sm-2020'); __efTest.set('发布日期', '2021-03-30'); __efTest.set('来源标题', '浏览器检查用城市 GDP 来源（测试数据）'); __efTest.set('来源 URL', 'https://example.org/sanming-2020-gdp'); true`); await sleep(500);
+    const cityEconRead = `(() => { const r = window.EF.app.results().regional.result; return { production: r.economic.production, consumption: r.economic.consumption, ef: r.ef_production.gha, bc: r.bc.gha, saved: window.EF.app.store.get('regional').economic, input: window.EF.app.results().regional.input.economic, text: __efTest.text('#regional-result'), fields: ['GDP', '发布阶段', '发布版本号', '发布日期', '来源标题', '来源 URL'].map((label) => __efTest.field(label).value), price: __efTest.chosen('价格口径') }; })()`;
+    const cityEcon = await evaluate(cityEconRead), cityGdp10k = 2702.19 * 10000;
+    assert.deepStrictEqual(cityEcon.saved, cityEconInput); assert.deepStrictEqual(cityEcon.input, cityEconInput);
+    assert.deepStrictEqual(cityEcon.production.missing, [], JSON.stringify(cityEcon.production.missing));
+    assert.ok(Math.abs(cityEcon.production.metrics.footprintIntensity.value - cityEcon.ef / cityGdp10k) < 1e-12 && Math.abs(cityEcon.production.metrics.deficitIntensity.value - (cityEcon.ef - cityEcon.bc) / cityGdp10k) < 1e-12 && Math.abs(cityEcon.production.metrics.economicOutputPerGha.value - cityGdp10k / cityEcon.ef) < 1e-9);
+    assert.ok(cityEcon.consumption.missing.includes('ef_consumption') && cityEcon.consumption.metrics.footprintIntensity.value === null, '消费口径不可用时不得回退生产口径');
+    assert.ok(cityEcon.text.includes(cityEcon.production.metrics.footprintIntensity.value.toFixed(4)) && cityEcon.text.includes(cityEcon.production.metrics.economicOutputPerGha.value.toFixed(4)) && cityEcon.text.includes('用户提供，未经本项目独立复核') && cityEcon.text.includes('初步核算 · browser-check-sm-2020') && cityEcon.text.includes('2021-03-30') && cityEcon.text.includes('生产压力与区域供给差额强度') && cityEcon.text.includes('未经本项目独立官方复核'));
+    assert.ok(!cityEcon.text.includes('经济缺项（未用 0 或旧值填充）'));
+    await evaluate(`document.querySelector('#regional-result .econ-card').scrollIntoView({ block: 'start' }); true`);
+    await shot('12-city-economic');
+    await load('#/regional');
+    const cityEconReload = await evaluate(cityEconRead);
+    assert.deepStrictEqual(cityEconReload.fields, ['2702.19', 'initial', 'browser-check-sm-2020', '2021-03-30', '浏览器检查用城市 GDP 来源（测试数据）', 'https://example.org/sanming-2020-gdp'], '刷新后应恢复经济字段');
+    assert.strictEqual(cityEconReload.price, 'current'); assert.deepStrictEqual(cityEconReload.saved, cityEconInput);
+    assert.strictEqual(cityEconReload.production.metrics.footprintIntensity.value, cityEcon.production.metrics.footprintIntensity.value, '刷新后经济强度应一致');
+    await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '年平均日').click(); true`); await sleep(150);
+    const cityEconDay = await evaluate(`({ inputs: document.querySelector('#regional-result [data-econ-inputs=production]').textContent, ratio: window.EF.app.results().regional.result.economic.production.metrics.footprintIntensity.value, text: __efTest.text('#regional-result') })`);
+    assert.ok(cityEconDay.inputs.includes((2702.19 / 365).toFixed(2) + ' 亿元/日') && cityEconDay.inputs.includes((cityEcon.ef / 365).toFixed(2) + ' gha/日'), cityEconDay.inputs);
+    assert.strictEqual(cityEconDay.ratio, cityEcon.production.metrics.footprintIntensity.value); assert.ok(cityEconDay.text.includes(cityEconDay.ratio.toFixed(4)));
+    const cityEconExport = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({ data }) => ({ period: data.result.presentation.period, input: data.input.economic, intensity: data.result.economic.production.metrics.footprintIntensity.value, gdp: data.result.economic.production.inputs.gdp_亿元 }))`);
+    assert.deepStrictEqual(cityEconExport, { period: 'day', input: cityEconInput, intensity: cityEcon.production.metrics.footprintIntensity.value, gdp: 2702.19 });
+    await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '年度').click(); true`); await sleep(150);
+    await viewport(390, 844, true);
+    const econMobile = {};
+    for (const scale of ['城市', '国家（中国 2023）']) {
+      await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '${scale}').click(); true`); await sleep(350);
+      econMobile[scale] = await evaluate(`(() => { const card = document.querySelector('#regional-result .econ-card'); card.scrollIntoView({ block: 'start' }); const vw = window.innerWidth, wide = [...card.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > vw + 1).length, form = document.querySelector('#regional-form [data-section=economic]'); return { ...__efTest.overflow(), wide, formWide: form && !form.closest('[hidden]') ? [...form.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > vw + 1).length : 0 }; })()`);
+      assert.ok(econMobile[scale].sw <= econMobile[scale].vw && econMobile[scale].wide === 0 && econMobile[scale].formWide === 0, scale + ' 经济卡 390px 不应横向溢出：' + JSON.stringify(econMobile[scale]));
+      await shot(scale === '城市' ? '13-city-economic-mobile' : '13-country-economic-mobile');
+    }
+    await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '城市').click(); document.querySelector('#regional-form [data-section=economic]').scrollIntoView({ block: 'start' }); true`); await sleep(300);
+    await shot('13-city-economic-form-mobile');
+    await viewport(1440, 1000);
+    await evaluate(`window.scrollTo(0, 0); __efTest.closeToasts(); __efTest.click('清空'); true`); await sleep(400);
+    const cityEconCleared = await evaluate(`({ saved: window.EF.app.store.get('regional').economic, gdp: __efTest.field('GDP').value, resultGdp: window.EF.app.results().regional.result.economic.production.inputs.gdp_亿元 })`);
+    assert.deepStrictEqual(cityEconCleared, { saved: { gdpValue_亿元: null, priceMode: 'current', baseYear: null, releaseStage: '', releaseId: '', publishedAt: '', sourceTitle: '', sourceUrl: '' }, gdp: '', resultGdp: null }, '清空不应沿用旧 GDP');
+    pass('城市经济数据：缺项、无效输入保护、有效 GDP 来源计算、刷新保存、日值与导出、键盘与 390px', { intensity: cityEcon.production.metrics.footprintIntensity.value, deficit_intensity: cityEcon.production.metrics.deficitIntensity.value, mobile: econMobile, keyboard: econKeys });
 
     // 11. 算例（原第 9—10 条路径）
     await go('cases');

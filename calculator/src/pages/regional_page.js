@@ -10,13 +10,20 @@
     const saved = deps.saved || {}, store = deps.store, publish = deps.publish || (() => {}), prefs = deps.prefs || {}, savePrefs = deps.savePrefs || (() => {});
 
   // ================= 区域 =================
-  const ROW_TPL = { product: 'grain', amount: null }, REGIONAL_DEF = { name: '', year: 2024, population: 100000, popType: '年末常住人口', bio: [{ product: 'grain', amount: null }, { product: 'vegetables', amount: null }, { product: 'meat', amount: null }], imports: [], exports: [], fuels: {}, electricity_kWh: null, gridFactor: 0.5306, boundary: 'terminal', builtUp_ha: null, areas: { crop: null, orchard: null, forest: null, grazing: null, fishing: null, built: null }, opts: { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024', oceanMode: 'account' } };
+  const ROW_TPL = { product: 'grain', amount: null }, REGIONAL_DEF = { name: '', year: 2024, population: 100000, popType: '年末常住人口', bio: [{ product: 'grain', amount: null }, { product: 'vegetables', amount: null }, { product: 'meat', amount: null }], imports: [], exports: [], fuels: {}, electricity_kWh: null, gridFactor: 0.5306, boundary: 'terminal', builtUp_ha: null, areas: { crop: null, orchard: null, forest: null, grazing: null, fishing: null, built: null }, opts: { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024', oceanMode: 'account' }, economic: { gdpValue_亿元: null, priceMode: 'current', baseYear: null, releaseStage: '', releaseId: '', publishedAt: '', sourceTitle: '', sourceUrl: '' } };
+  const isHttpsUrl = (value) => { try { return new URL(value).protocol === 'https:'; } catch (e) { return false; } };
   let regional = (() => {
     const g = ST.mergeKnown(REGIONAL_DEF, saved.regional, { bio: ROW_TPL, imports: ROW_TPL, exports: ROW_TPL }), d = REGIONAL_DEF, pIds = new Set(P.PRODUCTS.map((x) => x.id)), fIds = new Set(P.FUELS.map((f) => f.id));
     for (const k of ['bio', 'imports', 'exports']) g[k] = g[k].filter((r) => pIds.has(r.product) && (r.amount === null || r.amount >= 0));
     for (const k in g.fuels) if (!fIds.has(k) || g.fuels[k] < 0) delete g.fuels[k];
     g.boundary = oneOf(g.boundary, ['primary', 'terminal'], d.boundary); g.opts.eqfSet = validOpt(g.opts.eqfSet, EQF_OPTS, d.opts.eqfSet); g.opts.yfSet = validOpt(g.opts.yfSet, YF_OPTS, d.opts.yfSet); g.opts.yieldSet = validOpt(g.opts.yieldSet, YIELD_OPTS, d.opts.yieldSet); g.opts.oceanMode = oneOf(g.opts.oceanMode, ['account', 'anthro'], d.opts.oceanMode);
     if (!(g.population > 0)) g.population = d.population;
+    const e = g.economic;
+    e.priceMode = oneOf(e.priceMode, ['current', 'constant'], d.economic.priceMode); e.releaseStage = oneOf(e.releaseStage, ['', 'initial', 'revised', 'final'], '');
+    if (!(e.gdpValue_亿元 > 0)) e.gdpValue_亿元 = null;
+    if (e.priceMode !== 'constant' || !Number.isInteger(e.baseYear)) e.baseYear = null;
+    if (e.publishedAt && !EF.core.economicAccount.isIsoDate(e.publishedAt)) e.publishedAt = '';
+    if (e.sourceUrl && !isHttpsUrl(e.sourceUrl)) e.sourceUrl = '';
     return g;
   })(), rErrors = {}, rLast = null, rCityValid = null, regionalScaleControl = null, regionalPeriodControl = null;
   const PRESETS = [
@@ -50,6 +57,21 @@
       draw(); return box;
     }
     const fuelRows = P.FUELS.map((f) => { const inp = U.numberField({ label: f.name, value: g.fuels[f.id], optional: true, min: 0, debounceMs: 200, onChange: errSet(rErrors, 'fuel.' + f.id, (res) => { if (res.ok) { if (res.value === null) delete g.fuels[f.id]; else g.fuels[f.id] = res.value; } changed(); }) }); inp.node.querySelector('.field-label').classList.add('sr-only'); return [el('div', null, [el('span', { class: 'cell-title', text: f.name }), el('small', { class: 'cell-sub', text: '单位：' + f.unit })]), inp.node, el('small', { class: 'cell-sub', text: `${f.ncvEntry.value === null ? '低位发热量未查到' : fmt(f.ncvEntry.value, 3) + ' GJ/' + f.unit} · ${fmt(f.ccEntry.value, 1)} tC/TJ · 氧化率 ${fmt(f.oxEntry.value, 2)}` })]; });
+    const econ = g.economic, econKey = (k) => 'economic.' + k;
+    const econText = (k, label, hint) => U.textField({ label, value: econ[k], optional: true, hint, onChange: (v) => { econ[k] = v; changed(); } }).node;
+    const econChecked = (k, label, isValid, message, o) => { const field = U.numberField({ key: econKey(k), label, value: econ[k], optional: true, debounceMs: 200, placeholder: o.placeholder, hint: o.hint, validate: (raw) => { const v = String(raw == null ? '' : raw).trim(); return !v ? { ok: true, value: '', message: '' } : isValid(v) ? { ok: true, value: v, message: '' } : { ok: false, value: v, message }; }, onChange: errSet(rErrors, econKey(k), (res) => { if (res.ok) econ[k] = res.value; changed(); }) }); field.input.setAttribute('inputmode', o.inputmode); return field.node; };
+    const baseYearField = U.numberField({ key: econKey('baseYear'), label: '不变价基期', unit: '年', value: econ.baseYear, optional: true, integer: true, min: 1900, max: 2100, debounceMs: 200, hint: '仅不变价需要，且不能晚于核算年份', onChange: errSet(rErrors, econKey('baseYear'), (res) => { if (res.ok) econ.baseYear = res.value; changed(); }) });
+    baseYearField.node.hidden = econ.priceMode !== 'constant';
+    const economicSection = U.section({ id: 'economic', title: '经济数据（可选）', sub: 'GDP、价格口径、发布版本与来源', icon: 'database', open: econ.gdpValue_亿元 !== null || !!(econ.releaseId || econ.sourceTitle || econ.sourceUrl) }, [
+      U.notice('info', null, '经济数据由用户提供，本项目未独立复核来源。任一字段缺失只列为经济缺项：GDP 不会按 0 计算，也不影响生态足迹结果。'),
+      U.numberField({ key: econKey('gdpValue_亿元'), label: 'GDP', unit: '亿元', value: econ.gdpValue_亿元, optional: true, minExclusive: 0, debounceMs: 200, hint: '与核算年份同年的地区生产总值，须为正数', onChange: errSet(rErrors, econKey('gdpValue_亿元'), (res) => { if (res.ok) econ.gdpValue_亿元 = res.value; changed(); }) }).node,
+      U.segmented({ field: '价格口径', value: econ.priceMode, options: [['current', '现价'], ['constant', '不变价']], onChange: (v) => { econ.priceMode = v; baseYearField.node.hidden = v !== 'constant'; if (v !== 'constant') { econ.baseYear = null; baseYearField.setValue(null); delete rErrors[econKey('baseYear')]; } changed(); } }).node,
+      baseYearField.node,
+      el('div', { class: 'row2' }, [U.selectField({ label: '发布阶段', options: [['', '未填写'], ['initial', '初步核算（initial）'], ['revised', '修订（revised）'], ['final', '最终核实（final）']], value: econ.releaseStage, onChange: (v) => { econ.releaseStage = v; changed(); } }).node, econText('releaseId', '发布版本号', '公报或数据库的版本标识')]),
+      econChecked('publishedAt', '发布日期', (v) => EF.core.economicAccount.isIsoDate(v), '发布日期需为有效的 YYYY-MM-DD 日期', { placeholder: 'YYYY-MM-DD', inputmode: 'text', hint: 'ISO 日期，例如 2024-03-20' }),
+      econText('sourceTitle', '来源标题'),
+      econChecked('sourceUrl', '来源 URL', isHttpsUrl, '来源 URL 需为 https:// 开头的有效地址', { placeholder: 'https://', inputmode: 'url', hint: '仅接受 HTTPS 链接' })
+    ]);
     const form = el('div', { class: 'split-form', id: 'regional-form' }, [
       U.section({ id: 'basic', title: '基本信息', sub: '名称、年份、人口与预置数据', icon: 'map', open: true }, [
         el('div', { class: 'row2' }, [U.textField({ label: '区域名称', value: g.name, onChange: (v) => { g.name = v; changed(); } }).node, num(g, 'year', { label: '核算年份', integer: true, min: 1900, max: 2100 })]),
@@ -61,6 +83,7 @@
       U.section({ id: 'trade', title: '调入 / 调出', sub: '提供后才给消费口径', icon: 'layers', open: g.imports.length > 0 || g.exports.length > 0 }, [el('h4', { class: 'subhead', text: '调入' }), rowList(g.imports, 'imports', '添加调入行'), el('h4', { class: 'subhead', text: '调出' }), rowList(g.exports, 'exports', '添加调出行')]),
       U.section({ id: 'energy', title: '能源', sub: '口径、电力与分品种燃料', icon: 'bolt', open: true }, [U.segmented({ field: '能源口径', value: g.boundary, options: [['primary', '一次能源口径'], ['terminal', '终端口径']], hint: '一次能源口径含发电用燃料，电力不再单计；终端口径只计终端化石燃料，电力按排放因子计。两者同时给会重复计算。', onChange: (v) => { g.boundary = v; changed(); } }).node, U.selectField({ label: '电网因子（kgCO₂/kWh）', options: GRID_OPTS, value: String(g.gridFactor), onChange: (v) => { g.gridFactor = parseFloat(v); changed(); } }).node, num(g, 'electricity_kWh', { label: '用电量', unit: 'kWh', hint: '终端口径必填；一次能源口径下会被忽略并提示' }), U.disclosure(`分品种燃料（${P.FUELS.length} 种，含未查到热值的品种）`, 'flame', [U.dataTable([{ label: '燃料' }, { label: '数量' }, { label: '热值 · 含碳量 · 氧化率' }], fuelRows, { class: 'fuel-table', label: '分品种燃料' })], Object.keys(g.fuels).length > 0)]),
       U.section({ id: 'land', title: '土地面积（hm²）', sub: '无该地类填 0，未知留空。耕地和园地分开填写。', icon: 'globe', open: true }, [el('div', { class: 'row3' }, [num(g.areas, 'crop', { label: '耕地', prefix: 'area.' }), num(g.areas, 'orchard', { label: '园地（并入耕地）', prefix: 'area.' }), num(g.areas, 'forest', { label: '林地', prefix: 'area.' })]), el('div', { class: 'row3' }, [num(g.areas, 'grazing', { label: '草地', prefix: 'area.' }), num(g.areas, 'fishing', { label: '水域（渔场/内陆水域）', prefix: 'area.' }), num(g.areas, 'built', { label: '建设用地（承载力）', prefix: 'area.' })]), num(g, 'builtUp_ha', { label: '建设用地（需求侧压占面积）', hint: '缺省时列为缺项，不填零' })]),
+      economicSection,
       U.section({ id: 'assumptions', title: '参数与假设', sub: '均衡因子、产量因子、单产、海洋吸收', icon: 'sliders' }, [['均衡因子集', EQF_OPTS, 'eqfSet'], ['产量因子集', YF_OPTS, 'yfSet', '选“账户隐含全球公顷/公顷”时不再乘均衡因子'], ['世界单产集', YIELD_OPTS, 'yieldSet'], ['海洋吸收份额口径', OCEAN_OPTS, 'oceanMode']].map(([lb, opts, k, hint]) => U.selectField({ label: lb, options: opts, value: g.opts[k], hint, onChange: (v) => { g.opts[k] = v; changed(); } }).node))
     ]);
     const layout = el('div', { class: 'split' }, [form, pane]);
@@ -85,7 +108,51 @@
   const regionalInput = (g) => ({ name: g.name, year: g.year, population: g.population, popType: g.popType,
     bio: regionalRows(g.bio), bioImports: regionalRows(g.imports), bioExports: regionalRows(g.exports),
     energy: { fuels: { ...g.fuels }, electricity_kWh: g.electricity_kWh, gridFactor: g.gridFactor, boundary: g.boundary },
-    builtUp_ha: g.builtUp_ha, areas: { ...g.areas } });
+    builtUp_ha: g.builtUp_ha, areas: { ...g.areas }, economic: { ...g.economic } });
+  const ECON_MISSING_LABELS = { 'economic.gdpValue_亿元': 'GDP 数值', 'economic.priceMode': '价格口径', 'economic.baseYear': '不变价基期', 'economic.releaseStage': '发布阶段', 'economic.releaseId': '发布版本号', 'economic.publishedAt': '发布日期', 'economic.sourceTitle': '来源标题', 'economic.sourceUrl': '来源 URL（HTTPS）', economic: '经济账户', gdp: '可用 GDP（数值、价格口径与基期一致）', ef: '生态足迹总量', bc: '承载力总量（面积待补时不计算差额强度）', ef_production: '生产口径足迹', ef_consumption: '消费口径足迹（未提供调入调出）', yearMismatch: 'GDP 年份与足迹年份不一致', regionId: '区域标识', year: '核算年份', efBasis: '足迹口径' };
+  const ECON_STAGES = { initial: '初步核算', revised: '修订', final: '最终核实' };
+  const econMissingLabels = (keys) => [...new Set(keys.map((key) => ECON_MISSING_LABELS[key] || key))];
+  const shownOrMissing = (value) => value === null || value === undefined || value === '' || value === 'missing' ? '缺失' : String(value);
+  function economicCard(res, period, cityEconomic) {
+    const econ = EF.core.scale.present(res, period).display.economic;
+    if (!econ) return el('span', { hidden: true });
+    const day = period === 'day', flow = day ? '日' : '年', isCity = !!cityEconomic || res.scale === 'city', first = econ.production;
+    const shared = first.missing.filter((key) => econ.consumption.missing.includes(key));
+    const basis = (key, title) => {
+      const side = econ[key], metrics = side.metrics, unavailable = side.missing.includes('ef_' + key), own = side.missing.filter((item) => !shared.includes(item) && !(unavailable && item === 'ef'));
+      return el('div', { class: 'econ-basis', 'data-econ-basis': key }, [
+        el('h4', { class: 'subhead', text: title + (econ.defaultBasis === key ? '（默认口径）' : '') }),
+        unavailable ? U.notice('warn', null, key === 'consumption' ? '未提供调入调出，消费口径不可用；不回退生产口径。' : '生产口径足迹不可用。') : null,
+        U.kpiGrid([
+          { k: '足迹强度 EF/GDP', v: fmt(metrics.footprintIntensity.value, 4), u: metrics.footprintIntensity.unit },
+          { k: metrics.deficitIntensity.value === null ? '差额强度 (EF−BC)/GDP（待补）' : side.deficitLabel + '强度 (EF−BC)/GDP', v: fmt(metrics.deficitIntensity.value, 4), u: metrics.deficitIntensity.unit + (side.deficitStatus === 'deficit' ? ' · 需求超过供给' : side.deficitStatus === 'surplus' ? ' · 供给有余' : ''), tone: metrics.deficitIntensity.value === null ? '' : side.deficitStatus === 'deficit' ? 'bad' : 'ok' },
+          { k: '单位足迹经济产出 GDP/EF', v: fmt(metrics.economicOutputPerGha.value, 4), u: metrics.economicOutputPerGha.unit, tone: 'blue' }
+        ]),
+        el('p', { class: 'compare-note', 'data-econ-inputs': key, text: `输入流量（${day ? '年平均日' : '年度'}）：GDP ${fmt(side.inputs.gdp_亿元, 2)} 亿元/${flow}；EF ${fmt(side.inputs.ef_gha, 2)} gha/${flow}；BC ${fmt(side.inputs.bc_gha, 2)} gha/${flow}。` }),
+        own.length ? U.notice('warn', title + '缺项', econMissingLabels(own)) : null
+      ]);
+    };
+    const source = first.sources.gdp, url = source && source.url && isHttpsUrl(source.url) ? source.url : null;
+    const publishedAt = (source && source.publishedAt) || (cityEconomic && cityEconomic.publishedAt) || null;
+    const meta = [
+      ['GDP 来源', source && source.title ? (url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: source.title + ' ↗' }) : source.title) : '缺失', source && source.publisher ? '（' + source.publisher + '）' : ''],
+      ['发布阶段与版本', `${ECON_STAGES[first.gdpReleaseStage] || '缺失'} · ${shownOrMissing(first.gdpReleaseId)}`],
+      ['发布日期', shownOrMissing(publishedAt)],
+      ['价格口径', first.priceMode === 'constant' ? `不变价（基期 ${shownOrMissing(first.baseYear)}）` : first.priceMode === 'current' ? '现价' : '缺失'],
+      ['足迹账户', first.accountEdition === 'regional-inventory' ? '当前城市清单' : shownOrMissing(first.accountEdition)],
+      ['数据截止', isCity ? '不适用（用户提供数据）' : shownOrMissing(first.dataCutoffAt)],
+      ['可信状态', first.estimated ? '估计值' : isCity ? '用户提供，未经本项目独立复核' : '官方发布值']
+    ];
+    const warnings = [...new Set([...first.warnings, ...econ.consumption.warnings])];
+    return U.card({ title: '经济强度（GDP）', sub: '比率 = 年度足迹 ÷ 年度 GDP；年平均日只换算输入流量，比率不变', icon: 'database', class: 'econ-card' }, [
+      shared.length ? U.notice('warn', '经济缺项（未用 0 或旧值填充）', econMissingLabels(shared)) : null,
+      basis('production', '生产口径'),
+      basis('consumption', '消费口径'),
+      el('dl', { class: 'econ-meta' }, meta.flatMap(([term, value, extra]) => [el('dt', { text: term }), el('dd', null, [value, extra || null])])),
+      warnings.length ? U.notice('info', '来源说明', warnings) : null,
+      el('p', { class: 'compare-note', text: '生产口径差额是区域生产压力与本地供给之差，不等同于消费口径赤字；两种口径互不替代，缺数据时不判断赤字或盈余。' })
+    ]);
+  }
   function renderCountryResult(pane, res, period) {
     const view = EF.core.scale.present(res, period), display = view.display, unit = period === 'day' ? 'gha/人·日' : 'gha/人·年', periodValue = (value) => EF.core.scale.valueForPeriod(value, period), pressure = res.pressure;
     const perLand = (side, land) => side && side.percapita_by_land ? side.percapita_by_land[land] : null;
@@ -94,7 +161,7 @@
       U.card({ title: '国家结果：中国（2023）', sub: 'NEFBA 2026 内置账户；国家压力默认使用消费口径', icon: 'map' }, [U.kpiGrid([{ k: '人均生产足迹', v: fmt(production.per_capita, period === 'day' ? 8 : 4), u: unit }, { k: '人均消费足迹', v: consumption ? fmt(consumption.per_capita, period === 'day' ? 8 : 4) : '—', u: unit }, { k: '人均承载力', v: fmt(biocapacity.per_capita, period === 'day' ? 8 : 4), u: unit }, { k: '压力倍数（消费 EF/BC）', v: fmt(pressure.pressure_ratio, 2), u: '需求 ÷ 承载力', tone: 'blue' }, { k: '消费口径赤字/盈余', v: fmt(periodValue(pressure.deficit_per_capita), period === 'day' ? 8 : 4), u: unit, tone: pressure.deficit_per_capita === null ? '' : pressure.deficit_per_capita > 0 ? 'bad' : 'ok' }]), el('p', { class: 'compare-note', text: view.presentation.label + '仅作展示转换；人口、比例和年度 canonical 结果不重复折算。' })]),
       U.card({ title: '六类供需（人均）', sub: '需求六类；承载力五类，碳吸收地供给不适用', icon: 'layers' }, [U.dataTable([{ label: '地类' }, { label: '生产足迹', num: true }, { label: '消费足迹', num: true }, { label: '承载力', num: true }], C.LANDS.map((land) => [C.LAND_DISPLAY_NAMES[land], fmt(perLand(production, land), period === 'day' ? 8 : 5), consumption ? fmt(perLand(consumption, land), period === 'day' ? 8 : 5) : '—', land === 'carbon' ? '不适用' : fmt(perLand(biocapacity, land), period === 'day' ? 8 : 5)]), { class: 'six-land-table', label: '国家六类供需' }), el('p', { class: 'compare-note', text: '森林承载力可服务林产品或碳吸收，但只计一次；碳吸收需求没有独立的碳吸收地供给。' })]),
       U.card({ title: '环境压力与账户核验', icon: 'globe' }, [U.kpiGrid([{ k: '碳足迹占比（生产）', v: pct(res.carbon_share), u: '碳吸收需求 ÷ 生产需求' }, { k: '消费口径碳占比', v: pct(pressure.carbon_share), u: '消费碳吸收 ÷ 消费总需求' }, { k: '人口', v: res.population.toLocaleString('zh-CN'), u: '人（不随日值换算）' }]), el('p', { class: 'compare-note', text: `公布值：生产 ${res.account.published.production_per_capita}、消费 ${res.account.published.consumption_per_capita}、承载力 ${res.account.published.biocap_per_capita} gha/人；完整分项和：生产 ${res.account.componentSums.production_per_capita}、消费 ${res.account.componentSums.consumption_per_capita}、承载力 ${res.account.componentSums.biocap_per_capita}。差异为账户舍入，不强行改平。` }), el('a', { href: res.account.url, target: '_blank', rel: 'noopener', text: '查看 NEFBA 2026 官方账户工作簿 ↗' })]),
-      U.card({ title: '后续经济扩展接口（本轮不计算）', icon: 'layers' }, [el('p', { text: '万元 GDP 生态足迹、产业利用率和产业结构优化需要独立 GDP、价格年、产业活动量与来源数据；本轮只保留账户/指标服务接口，不用假设值推导经济结论。' })])
+      economicCard(res, period, null)
     );
     if (res.warnings.length) pane.appendChild(U.notice('warn', '口径与限制', res.warnings));
     if (res.coverage.missing.length) pane.appendChild(U.notice('bad', '账户缺项（未用 0 或旧值填充）', res.coverage.missing));
@@ -102,12 +169,13 @@
     pane.appendChild(snapshotTable(res.params) || el('span', { hidden: true }));
   }
   function publishCountry(period) {
-    const result = EF.core.national.nationalAccount({ country: 'china', year: 2023 }), input = { scale: 'country', country: 'china', year: 2023 };
+    const result = EF.core.footprintIntensity.attachEconomic(EF.core.national.nationalAccount({ country: 'china', year: 2023 }), EF.economicAccounts), input = { scale: 'country', country: 'china', year: 2023 };
     result.pressure = EF.core.pressure.forRegional(result); result.presentation = { period };
     rLast = { res: result, sens: null, input, error: null }; publish('regional', result, input);
   }
   function publishCity(evaluation, input, scale, period) {
-    const result = evaluation.base; result.scale = scale;
+    const base = evaluation.base; base.scale = scale;
+    const result = scale === 'person' ? base : EF.core.footprintIntensity.attachEconomic(base, EF.economicAccounts, { cityInput: input });
     if (scale === 'person') {
       result.pressure = EF.core.pressure.calculate({ efGha: result.ef_production.missing.length ? null : result.ef_production.per_capita, bcGha: P.value('acct.world.2025.biocap_percapita'), carbonGha: result.ef_production.missing.length ? null : result.ef_production.gha_by_land.carbon / result.population, population: 1, basis: 'person', reference: '世界人均生物承载力（2025 估计）' });
       result.scale_note = '个人视图是当前城市生产足迹的人均归一化，不是个人研究版问卷，也不代表本地完整消费足迹。';
@@ -148,6 +216,7 @@
       U.card({ title: '碳', icon: 'flame' }, [U.dataTable([{ label: '项目' }, { label: '数值', num: true }, { label: '说明' }], [['CO₂ 排放量（吨/' + (period === 'day' ? '日' : '年') + '）', fmt(periodValue(res.carbon.co2_t), period === 'day' ? 8 : 1), '按分品种燃料与电力'], ['K（gha·年/tCO₂）', fmt(res.carbon.K, 4), `区间 ${fmt(res.carbon.K_low, 4)}—${fmt(res.carbon.K_high, 4)}（只传播森林固碳率）`], ['碳吸收地（gha/' + (period === 'day' ? '日' : '年') + '）', fmt(periodValue(res.carbon.gha), period === 'day' ? 8 : 1), `区间 ${fmt(periodValue(res.carbon.gha_low), period === 'day' ? 8 : 1)}—${fmt(periodValue(res.carbon.gha_high), period === 'day' ? 8 : 1)}（只传播森林固碳率）`]], { label: '碳' })])
     );
     pane.appendChild(U.card({ title: '环境压力（可追溯指标）', sub: pressure.reference + '；不合成主观评分', icon: 'globe' }, [U.kpiGrid([{ k: '压力倍数（EF/BC）', v: fmt(pressure.pressure_ratio, 2), u: '需求 ÷ 承载力' }, { k: pressure.deficit_per_capita === null ? '供需差额（待补数据）' : '生态赤字/盈余', v: fmt(periodValue(pressure.deficit_per_capita), period === 'day' ? 8 : 4), u: unit }, { k: '碳足迹占比', v: pct(pressure.carbon_share), u: '碳吸收需求 ÷ 总需求', tone: 'blue' }]), el('p', { class: 'compare-note', text: pressure.note + (scale === 'person' ? ' 个人视图使用世界人均承载力参照，不等同于本地生态赤字。' : '') })]));
+    if (scale === 'city') pane.appendChild(economicCard(res, period, rLast.input && rLast.input.economic));
     if (res.warnings.length) pane.appendChild(U.notice('warn', '提示', res.warnings));
     appendRegionalNotices(pane, res, period);
     if (sens) pane.appendChild(U.card({ title: '敏感性分析（人均 ' + unit + '）', sub: def === null ? '供需数据补齐后显示各情景的赤字' : '比较各情景的赤字符号是否一致', icon: 'sliders' }, [U.dataTable([{ label: '情景' }, { label: '足迹', num: true }, { label: '承载力', num: true }, { label: '承载力扣 12%', num: true }, { label: '赤字（扣 12%）', num: true }, { label: '碳占比', num: true }], sens.rows.map((w) => [w.label, fmt(periodValue(w.ef_per_capita), period === 'day' ? 8 : 3), fmt(periodValue(w.bc_per_capita), period === 'day' ? 8 : 3), fmt(periodValue(w.bc_deducted), period === 'day' ? 8 : 3), fmt(periodValue(w.deficit), period === 'day' ? 8 : 3), pct(w.carbon_share)]), { label: '敏感性分析' }), el('p', { class: 'compare-note', style: 'margin-top:.75rem', text: '碳吸收地的不确定性来自森林固碳率 0.73 ± 0.37。' })]));
