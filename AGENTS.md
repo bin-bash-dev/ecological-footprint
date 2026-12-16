@@ -13,7 +13,7 @@
 
 ```bash
 cd calculator
-node --test                        # 单元、属性、数据、样式与架构合同测试，当前 116 项
+node --test                        # 单元、属性、数据、样式与架构合同测试，当前 126 项
 node tools/build_accounts.js       # 由基线 JSON 重新生成 accounts_2026.js
 node tools/build_economic.js       # 可选：重新生成阶段 A 经济数据，页面打开不依赖它
 node tools/verify_economic.js      # 校验经济来源、版本、哈希和 NEFBA 对照

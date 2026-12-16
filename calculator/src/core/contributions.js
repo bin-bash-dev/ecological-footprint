@@ -69,7 +69,7 @@
     const area = amount(fields.value, fields.id), shared = fields.unit === 'm2';
     return record({ land, factors, ...fields, formula: (shared ? '占地面积 ÷ 共享人数 ÷ 10000' : '面积') +
       (combined ? ' × 账户每公顷承载力' : ' × 产量因子 × 均衡因子'),
-      gha: area === null || denominator === null ? null : area / denominator / (shared ? 10000 : 1) * conversion });
+      gha: shared ? Personal.sharedAreaGha(area, denominator, conversion) : area === null ? null : area * conversion });
   }
   function carbonRecord(fields, co2, opts) {
     const k = Carbon.carbonK(opts), { denominator = 1 } = fields;
@@ -121,15 +121,22 @@
   function personalVariable(input, opts) {
     const { food = {}, housing = {}, quick = {}, transport = {} } = input;
     const area = ['urban', 'rural'].includes(input.area) ? input.area : 'national';
+    const amounts = food.mode === 'detailed' ? Personal.foodAmounts(input, area) : null;
     const rows = P.PRODUCTS.filter(p => p.baseline).map(product => {
       const id = 'food.' + product.id;
-      if (food.mode === 'detailed') return productRecord(product, { id, value: food.amounts?.[product.id] }, opts);
+      if (amounts) {
+        const ref = amounts[product.id];
+        if (ref.source !== 'national') return productRecord(product, { id, value: food.amounts?.[product.id] }, opts);
+        const row = productRecord(product, { id, value: ref.amount, method: 'national' }, opts);
+        row.factors.unshift(factor(P.get(`food.${product.id}.national`)));
+        return row;
+      }
       const group = Personal.PROD_GROUP[product.id];
       const key = Object.hasOwn(food.answers || {}, product.id) ? product.id : group;
       return productRecord(product, { id, value: food.answers?.[key], method: 'band', unit: '倍', answer: key,
         question: key === group ? Personal.QUICK[group].label : product.name, multiplierBase: factor(P.get(`food.${product.id}.${area}`)) }, opts);
     });
-    const denominator = people(input.householdSize);
+    const denominator = input.householdConfirmed === false ? null : people(input.householdSize);
     const detailed = input.electricityMode === 'actual' || (input.electricityMode !== 'quick' && housing.electricity_kWh != null);
     rows.push(electricityRecord(detailed ? { id: 'housing.electricity_kWh', value: housing.electricity_kWh, denominator } :
       { id: 'housing.electricity_kWh', value: quick.electricity, method: 'band', unit: '倍', multiplierBase: factor(P.get('base.residential_electricity_percapita')) }, opts, opts.gridFactor));
@@ -144,12 +151,14 @@
     }
     return rows;
   }
-  function researchEstimate(input, opts, variable) {
+  function researchEstimate(input, opts, variable, materials, conversions) {
     const account = factor(P.get('acct.china.2023.efc_percapita'));
     const components = P.ACCOUNTS.china['2023'].efc_components_percapita;
     const component = land => ({ ...account, id: account.id + '.' + land, value: components[land] });
-    const records = [...variable];
+    const excluded = materials.map(row => row.land);
+    const records = [...variable, ...materials, ...conversions];
     for (const land of ['forest', 'built']) {
+      if (excluded.includes(land)) continue;
       records.push(record({ id: 'baseline.' + land, land, question: L.LAND_META[land].name, kind: 'baseline', method: 'national',
         value: components[land], unit: account.unit, factors: [component(land)], formula: '中国 2023 年人均分项', gha: components[land] }));
     }
@@ -158,8 +167,9 @@
     const share = factor(P.SERVICE.scalableShare, input.scalableShare);
     if (share.value < 0 || share.value > 1) throw new Error('参数 scalableShare 必须在 0—1 之间');
     const direct = subtotal(variable).total_gha;
-    const model = goods === null || direct === null ? null : Personal.calibrate(direct, national, share.value, goods);
+    const model = goods === null || direct === null ? null : Personal.calibrate(direct, national, share.value, goods, excluded);
     for (const land of L.LANDS) {
+      if (excluded.includes(land)) continue;
       records.push(record({ id: 'allocation.' + land, land, question: '商品与私人服务消费水平', value: goods, unit: '倍',
         kind: 'allocation', method: 'model', factors: [account, component(land), share], direct_gha: direct,
         national_variable_gha: national.variableNat, gap_gha: national.gap, denominator: L.sumLands(components),
@@ -170,21 +180,15 @@
   }
   function personalContributions(input = {}, opts = {}) {
     const variable = personalVariable(input, opts);
-    const records = [...variable, productRecord(P.product('timber'), { id: 'timber_m3', value: input.timber_m3 }, opts),
-      areaRecord('built', { id: 'builtUp_m2', value: input.builtUp_m2, question: '实际占地', unit: 'm2', denominator: people(input.builtUsers) }, opts)];
-    for (const [source, key, land, question, unit, conversion] of [
-      [input, 'paper_kg', 'forest', '纸品', 'kg', 'paper_timber'], [input, 'road_km', 'built', '道路里程', 'km', 'road_land'],
-      [input.housing || {}, 'floor_m2', 'built', '住房建筑面积', 'm2', 'floor_land']
-    ]) {
-      if (!Object.hasOwn(source, key)) continue;
-      const entry = P.get('conversion.' + conversion);
-      const zero = source[key] === 0;
-      records.push(record({ id: key === 'floor_m2' ? 'housing.' + key : key, value: source[key], land, question, unit,
-        factors: [factor(entry)], gha: zero ? 0 : null, formula: zero ? '活动量为零，无需换算' : entry.note }));
-    }
-    // 研究估计仍使用固定林产品与建设基线，不再叠加实物量。仅同范围实测贡献进入分子。
-    const research = researchEstimate(input, opts, variable);
-    const measured = variable.filter(row => row.method === 'measured' && row.status === 'known').reduce((sum, row) => sum + row.gha, 0);
+    const wood = productRecord(P.product('timber'), { id: 'timber_m3', value: input.timber_m3 }, opts);
+    const built = areaRecord('built', { id: 'builtUp_m2', value: input.builtUp_m2, question: '实际占地', unit: 'm2',
+      denominator: Number.isInteger(input.builtUsers) ? people(input.builtUsers) : null }, opts);
+    const conversions = Personal.unsupportedInputs(input).map(({ entry, ...row }) => record({ ...row, factors: [factor(entry)],
+      formula: row.gha === 0 ? '活动量为零，无需换算' : entry.note }));
+    const records = [...variable, wood, built, ...conversions];
+    const research = researchEstimate(input, opts, variable, [wood, built].filter(row => row.value !== null),
+      conversions.filter(row => row.value !== null));
+    const measured = research.records.filter(row => row.method === 'measured' && row.status === 'known').reduce((sum, row) => sum + row.gha, 0);
     return { activity: summarize(records), research, traceable_coverage: research.total_gha > 0 ? measured / research.total_gha : null };
   }
   function regionalContributions(input = {}, opts = {}) {

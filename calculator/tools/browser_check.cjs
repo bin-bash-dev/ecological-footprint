@@ -499,7 +499,8 @@ async function main() {
     const pFormText = await evaluate(`document.querySelector('#personal-form').textContent`);
     assert.ok(pText.includes('人均生态足迹') && pText.includes('需要几个地球') && pText.includes('清单法覆盖率'));
     assert.ok(pFormText.includes('2024 年全国居民人均肉类 38.1 千克/年'), '个人研究版快速问卷应写明肉类参考量');
-    assert.ok(pFormText.includes('2024 年全国居民人均禽、鱼、蛋、奶合计 54.3 千克/年'), '个人研究版快速问卷应写明禽鱼蛋奶参考量');
+    for (const amount of ['12.5', '15.1', '14.1', '12.6']) assert.ok(pFormText.includes(amount + ' kg/年'), '个人禽鱼蛋奶应各有参考量');
+    assert.ok(pText.includes('本人可追溯覆盖率') && pText.includes('渔业用地'));
     assert.ok(pFormText.includes('2024 年全国居民人均主食、蔬果和油糖合计 305.4 千克/年'), '个人研究版快速问卷应写明主食蔬果参考量');
     assert.ok(pFormText.includes('997 kWh/人·年'), '个人研究版用电参考应给出具体量');
     assert.ok(pFormText.includes('42.47 gCO₂/人公里') && pFormText.includes('30.48 gCO₂/人公里'), '个人研究版交通提示应给出具体系数');
@@ -514,6 +515,48 @@ async function main() {
     await evaluate('__efTest.closeToasts()');
     await shot('01-personal-default');
     pass('个人默认快速问卷', { total_gha: pTotal });
+    const independent = await evaluate(`(() => {
+      const read = () => window.EF.app.results().personal.result;
+      const before = read(); __efTest.set('水产品', 0); const fish = read();
+      __efTest.set('共同居住人数', 3); __efTest.set('家庭用电（相对全国居民人均 997 kWh/年）', 2);
+      __efTest.set('木材原木当量', 0.35); const wood = read();
+      __efTest.set('实际占地面积', 120); const incomplete = read();
+      __efTest.set('占地共享人数', 6); const both = read();
+      __efTest.set('纸品用量', 1); const paper = read();
+      return { fish: fish.by_land.fishing.direct_gha, grazingBefore: before.by_land.grazing.direct_gha, grazingAfter: fish.by_land.grazing.direct_gha,
+        carbon: wood.by_land.carbon.direct_gha, builtBefore: wood.by_land.built.direct_gha, missingUsers: incomplete.by_land.built.direct_gha,
+        wood: both.by_land.forest.direct_gha, built: both.by_land.built.direct_gha, allocation: both.by_land.built.allocation_gha,
+        incomplete: [paper.by_land.forest.direct_gha, paper.by_land.forest.total_gha, paper.direct.gha, paper.total_gha,
+          paper.pressure.pressure_ratio, paper.planets, paper.traceable_coverage],
+        knownWood: paper.activity.by_land.forest.known_gha, paperMissing: paper.activity.missing.includes('paper_kg'),
+        coverage: both.traceable_coverage, initial: before.traceable_coverage };
+    })()`);
+    assert.strictEqual(independent.fish, 0); assert.strictEqual(independent.grazingBefore, independent.grazingAfter);
+    assert.strictEqual(independent.carbon, 0.40811104); assert.strictEqual(independent.builtBefore, 0.148975);
+    assert.strictEqual(independent.missingUsers, null); assert.strictEqual(independent.wood, 0.22560807);
+    assert.strictEqual(independent.built, 0.00661805); assert.strictEqual(independent.allocation, 0);
+    assert.ok(independent.paperMissing && independent.coverage > 0 && independent.initial === 0);
+    assert.deepStrictEqual(independent.incomplete, Array(7).fill(null));
+    assert.strictEqual(Number(independent.knownWood.toFixed(8)), independent.wood);
+    assert.ok((await evaluate(`__efTest.text('#personal-result')`)).includes('完整合计待补'));
+    await shot('personal-paper-missing');
+    await evaluate(`__efTest.set('纸品用量', 0); window.EF.app.store.flush(); true`);
+    await load('#/personal');
+    const restoredPhysical = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({data:{input:i,result:r}}) => [i.food.answers.fish,i.builtUsers,i.paper_kg,r.by_land.built.direct_gha,r.activity.records.find(x => x.id === 'paper_kg').gha])`);
+    assert.deepStrictEqual(restoredPhysical, [0, 6, 0, independent.built, 0]);
+    const physicalPrint = await evaluate(`window.print = () => {}; document.getElementById('btn-print').click(); __efTest.text('#print-area')`);
+    assert.ok(physicalPrint.includes(independent.wood.toFixed(4)) && physicalPrint.includes(independent.built.toFixed(4)));
+    const partial = await evaluate(`(() => {
+      __efTest.choose('食物数据来源', 'detailed');
+      const r = window.EF.app.results().personal.result;
+      __efTest.choose('食物数据来源', 'quick');
+      return [r.total_gha, r.by_land.forest.total_gha, r.by_land.built.total_gha];
+    })()`);
+    assert.deepStrictEqual(partial, [null, independent.wood, independent.built]);
+    await evaluate(`document.querySelector('#personal-form [data-section=materials]').scrollIntoView({block:'start'}); true`);
+    await shot('personal-materials');
+    pass('个人分项档位、原木与实际占地、纸品缺项和刷新恢复', independent);
+    await evaluate(`__efTest.click('恢复默认输入'); __efTest.closeToasts(); true`);
     await evaluate(`__efTest.set('共同居住人数', '-1'); true`); await sleep(250);
     const pStale = await evaluate(`({ banner: __efTest.text('#personal-result').includes('结果未更新'), total: __efTest.kpi('#personal-result') })`);
     assert.deepStrictEqual(pStale, { banner: true, total: pTotal });
@@ -528,11 +571,30 @@ async function main() {
     const pHigh = await evaluate(`__efTest.kpi('#personal-result')`);
     assert.ok(pHigh > pTotal, '提高肉类消费应提高足迹');
     await evaluate(`__efTest.choose('家庭用电口径', 'actual'); true`); await sleep(200);
-    const emptyMeter = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({data:{result:r}}) => [r.by_module.housing.electricity_kWh, r.missing.includes('electricity'), r.by_module.housing.assumed_fuels.length, r.planets, r.overshoot_day_of_year])`);
-    assert.deepStrictEqual(emptyMeter, [null, true, 3, null, null]);
+    const emptyMeter = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({data:{result:r}}) => [r.by_module.housing.electricity_kWh, r.missing.includes('electricity'), r.by_module.housing.assumed_fuels.length, r.planets, r.overshoot_day_of_year, r.total_gha, r.direct.gha, r.allocation.applied_gha, r.pressure.pressure_ratio])`);
+    assert.deepStrictEqual(emptyMeter, [null, true, 3, null, null, null, null, null, null]);
+    const missingMeterPrint = await evaluate(`(() => { window.print = () => {}; document.getElementById('btn-print').click(); return document.querySelector('#print-area .kpi-v').textContent; })()`);
+    assert.strictEqual(missingMeterPrint, '—');
     assert.ok((await evaluate(`__efTest.text('#personal-result')`)).includes('待补数据'), '居住能源缺项时地球当量和超载日应待补');
     await evaluate(`__efTest.set('家庭年用电量', 6000); __efTest.choose('食物数据来源', 'detailed'); true`); await sleep(200);
     await evaluate(`(() => { ['粮食（原粮）', '肉类'].forEach((name, i) => { const row = document.querySelector('#personal-form tr[data-product="' + name + '"]'); if (!row) throw new Error('找不到食品：' + name); const el = row.querySelector('input'); el.value = String([100, 20][i]); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('blur')); }); return true; })()`); await sleep(300);
+    const triState = await evaluate(`(() => {
+      const item = () => window.EF.app.results().personal.result.by_module.food.items.find(row => row.product === 'fish');
+      const blank = item(); __efTest.set('水产品', 0); const zero = item(); __efTest.set('水产品', ''); const cleared = item();
+      __efTest.click('空白项采用全国参照'); const national = item();
+      return [blank.amount, zero.amount, cleared.amount, national.amount, national.source, window.EF.app.results().personal.result.by_module.food.items[0].amount];
+    })()`);
+    assert.deepStrictEqual(triState, [null, 0, null, 15.1, 'national', 100]);
+    const missingTransit = await evaluate(`(() => {
+      const read = () => window.EF.app.results().personal.result;
+      for (const label of ['小汽车里程', '轨道交通', '高铁', '民航']) __efTest.set(label, 0);
+      const partial = read(); __efTest.set('公交', 0);
+      __efTest.set('小汽车里程', ''); const missingCar = read();
+      __efTest.set('小汽车里程', 0); const complete = read();
+      return [partial.total_gha, partial.missing.includes('transport.bus_pkm'), partial.pressure.pressure_ratio,
+        missingCar.total_gha, missingCar.missing.includes('transport.car_km'), missingCar.pressure.status, complete.total_gha > 0, complete.options.oceanMode];
+    })()`);
+    assert.deepStrictEqual(missingTransit, [null, true, null, null, true, 'missing-demand', true, 'account']);
     const pDetailed = await evaluate(`({ text: __efTest.text('#personal-result'), total: __efTest.kpi('#personal-result') })`);
     assert.ok(pDetailed.text.includes('食物（清单法）') && pDetailed.text.includes('参数快照'));
     assert.ok(pDetailed.total > 0);

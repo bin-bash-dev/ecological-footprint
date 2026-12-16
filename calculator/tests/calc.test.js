@@ -258,6 +258,114 @@ test('成品糖用甘蔗、甜菜产量与精炼系数折算，手动和旧单�
   }
 });
 
+test('三人家庭 1→2 倍用电仍保留历史固定基线、校准总量与直接碳项', () => {
+  for (const [electricity, carbon, builtShare, total] of [[1, 0.238279, 0.09874935, 3.57], [2, 0.40811104, 0.10897723, 3.9848]]) {
+    const r = C.personalFootprint({ householdSize: 3, quick: { electricity, goods: 1 } });
+    assert.strictEqual(r.by_land.carbon.direct_gha, carbon);
+    assert.strictEqual(r.by_land.forest.direct_gha, 0.236211);
+    assert.strictEqual(r.by_land.built.direct_gha, 0.148975);
+    assert.strictEqual(r.by_land.built.allocation_gha, builtShare);
+    assert.strictEqual(r.total_gha, total);
+    assert.strictEqual(r.traceable_coverage, 0);
+  }
+});
+
+test('快速禽鱼蛋奶分别覆盖旧倍率，详细清单空值不沿用快速答案或地区参照', () => {
+  const input = { area: 'rural', food: { mode: 'quick', answers: { animal: 0.4, fish: 0, eggs: 1.8 } } };
+  const amounts = C.foodAmounts(input);
+  for (const [id, multiplier] of Object.entries({ poultry: 0.4, fish: 0, eggs: 1.8, milk: 0.4 })) {
+    assert.strictEqual(amounts[id].amount, P.value(`food.${id}.rural`) * multiplier);
+    assert.strictEqual(C.personalInventory(input).foodItems.find(item => item.product === id).amount, amounts[id].amount);
+  }
+  input.food.mode = 'detailed';
+  input.food.amounts = { fish: null, eggs: 0 };
+  input.food.references = { milk: true, eggs: true };
+  const detail = C.foodAmounts(input), r = C.personalFootprint(input);
+  assert.strictEqual(detail.milk.amount, P.value('food.milk.national'));
+  assert.strictEqual(detail.milk.source, 'national');
+  assert.strictEqual(detail.eggs.amount, 0);
+  assert.strictEqual(detail.fish.amount, null);
+  assert.strictEqual(r.by_land.fishing.direct_gha, null);
+  assert.strictEqual(r.by_module.food.gha_by_land.fishing, null);
+  assert.strictEqual(r.by_module.food.gha, null);
+  assert.strictEqual(C.personalFootprint({ food: { mode: 'detailed' } }).by_module.food.known_gha, null);
+  assert.strictEqual(r.total_gha, null);
+  assert.strictEqual(r.planets, null);
+  assert.strictEqual(r.allocation.applied_gha, null);
+  assert.ok(r.missing.includes('food.fish'));
+});
+
+test('食物缺项不抹去独立申报的原木与实际占地合计', () => {
+  const sample = { food: { mode: 'detailed' }, timber_m3: 0.35, builtUp_m2: 120, builtUsers: 6 };
+  const result = C.personalFootprint(sample);
+  for (const land of ['forest', 'built']) {
+    const row = result.by_land[land];
+    assert.strictEqual(row.allocation_gha, 0);
+    assert.strictEqual(row.total_gha, row.direct_gha);
+    assert.ok(row.total_gha > 0);
+  }
+  assert.strictEqual(result.by_land.crop.allocation_gha, null);
+  assert.strictEqual(result.total_gha, null);
+  assert.strictEqual(result.planets, null);
+  assert.strictEqual(result.traceable_coverage, null);
+  const missingUsers = C.personalFootprint({ ...sample, timber_m3: 0, builtUsers: null });
+  assert.strictEqual(missingUsers.by_land.forest.total_gha, 0);
+  assert.strictEqual(missingUsers.by_land.built.total_gha, null);
+});
+
+test('纸品、道路和楼面正数缺转换系数时，保留实物小计并暂停完整指标', () => {
+  const { forPersonal } = require('../src/core/pressure.js');
+  for (const [id, land] of [['paper_kg', 'forest'], ['road_km', 'built'], ['housing.floor_m2', 'built']]) {
+    const inputs = { householdSize: 3, quick: { electricity: 1 }, housing: { floor_m2: 0 }, road_km: 0, paper_kg: 0 };
+    const target = id === 'housing.floor_m2' ? inputs.housing : inputs, key = id.split('.').at(-1);
+    for (const materials of [{}, { timber_m3: 0.35, builtUp_m2: 120, builtUsers: 6 }]) {
+      target[key] = 0;
+      const zero = C.personalFootprint({ ...inputs, ...materials });
+      assert.ok(zero.total_gha > 0);
+      assert.strictEqual(zero.unsupported.find(item => item.id === id).gha, 0);
+      target[key] = 1;
+      const r = C.personalFootprint({ ...inputs, ...materials });
+      assert.ok(r.missing.some(note => note.includes(id)));
+      assert.strictEqual(r.direct.gha_by_land[land], null, id);
+      assert.strictEqual(r.by_land[land].direct_gha, null);
+      assert.strictEqual(r.by_land[land].total_gha, null);
+      assert.strictEqual(r.direct.gha, null);
+      assert.strictEqual(r.total_gha, null);
+      assert.strictEqual(r.planets, null);
+      assert.strictEqual(r.overshoot_day_of_year, null);
+      assert.strictEqual(forPersonal(r).pressure_ratio, null);
+      assert.strictEqual(r.traceable_coverage, null);
+      assert.deepStrictEqual(r.by_module[land], zero.by_module[land]);
+      assert.strictEqual(r.direct.physical_gha, zero.direct.physical_gha);
+    }
+  }
+});
+
+test('申报地类单列旧估计，原木和实际占地分别改变直接项，不转移分摊', () => {
+  const run = patch => C.personalFootprint({ householdSize: 3, quick: { electricity: 1 }, ...patch });
+  const old = run({}), wood = run({ timber_m3: 0.35 }), built = run({ builtUp_m2: 120, builtUsers: 6 });
+  for (const [r, land, expected] of [[wood, 'forest', 0.22560807], [built, 'built', 0.00661805]]) {
+    assert.strictEqual(r.by_land[land].direct_gha, expected);
+    assert.strictEqual(r.by_land[land].allocation_gha, 0);
+    assert.strictEqual(r.by_module[land].excluded.baseline_gha, old.by_land[land].direct_gha);
+    near(r.by_module[land].excluded.allocation_gha, old.by_land[land].allocation_gha, 1e-8);
+    for (const key of C.LANDS.filter(key => key !== land)) assert.strictEqual(r.by_land[key].total_gha, old.by_land[key].total_gha);
+    near(r.total_gha, old.total_gha - old.by_land[land].total_gha + expected, 0.0001);
+    near(r.traceable_coverage, expected / r.total_gha, 0.0001);
+  }
+  assert.strictEqual(run({ timber_m3: 0 }).by_land.forest.total_gha, 0);
+  assert.strictEqual(run({ builtUp_m2: 0 }).by_land.built.total_gha, 0);
+  for (const builtUsers of [null, 0, 1.5]) {
+    const result = run({ builtUp_m2: 2, builtUsers });
+    assert.strictEqual(result.by_land.built.direct_gha, null);
+    assert.strictEqual(result.total_gha, null);
+  }
+  assert.ok(run({ paper_kg: 1 }).missing.some(id => id.includes('paper_kg')));
+  assert.strictEqual(run({ paper_kg: 1 }).unsupported[0].gha, null);
+  assert.strictEqual(run({ paper_kg: 0 }).unsupported[0].gha, 0);
+  assert.ok(!run({ paper_kg: 0 }).missing.some(id => id.includes('paper_kg')));
+});
+
 test('个人快速输入按人数补齐留空燃料，显式零和实际用量优先', () => {
   for (const householdSize of [1, 2.52, 5]) {
     const x = { householdSize, quick: { electricity: 1, goods: 1 }, housing: { naturalGas_m3: null, lpg_kg: null, coal_kg: null } };

@@ -93,3 +93,33 @@ test('mergeKnown：只接受已知键和同类型值，字典与数组按模板�
   assert.deepStrictEqual(S.mergeKnown(defaults, null), defaults);
   assert.notStrictEqual(S.mergeKnown(defaults, {}).opts, defaults.opts, '返回值不得与默认值共享引用');
 });
+
+test('个人表单兼容旧合并档位，旧默认人数和油耗不算本人实测', () => {
+  const page = require('../src/pages/personal_page.js');
+  const old = page.restorePersonal({ answers: { animal: 0.4 }, transport: { car_km: 1000, car_l_per100km: 7.5 } });
+  for (const id of ['poultry', 'fish', 'eggs', 'milk']) assert.strictEqual(old.answers[id], 0.4);
+  assert.strictEqual(old.transport.car_l_per100km, null);
+  assert.strictEqual(old.householdConfirmed, false);
+  const result = require('../src/calc.js').personalFootprint(page.personalInput(old));
+  assert.ok(result.by_module.transport.gha > 0);
+  assert.strictEqual(result.traceable_coverage, 0);
+});
+
+test('个人详细清单存档往返保留空、零、全国参照和独立分母', () => {
+  const page = require('../src/pages/personal_page.js');
+  const storage = S.memoryStorage();
+  const store = S.createStore({ storage, debounceMs: 0 });
+  const draft = page.restorePersonal({ foodMode: 'detailed', amounts: { fish: 0, eggs: null }, references: { milk: true, fish: true },
+    answers: { fish: 0, animal: 1 }, timber_m3: 0, builtUp_m2: 100, builtUsers: 4, paper_kg: 0, householdConfirmed: true, transport: { car_l_per100km: 7.5 } });
+  store.save('personal', draft);
+  const restored = page.restorePersonal(S.createStore({ storage }).load().personal);
+  assert.deepStrictEqual(restored, draft);
+  const input = page.personalInput(restored);
+  assert.strictEqual(input.food.amounts.eggs, null);
+  assert.strictEqual(input.food.amounts.fish, 0);
+  assert.strictEqual(input.food.references.fish, false);
+  assert.strictEqual(input.food.references.milk, true);
+  assert.strictEqual(input.food.answers.fish, 0);
+  assert.strictEqual(input.transport.car_l_per100km, 7.5);
+  assert.deepStrictEqual([input.timber_m3, input.builtUp_m2, input.builtUsers, input.paper_kg], [0, 100, 4, 0]);
+});
