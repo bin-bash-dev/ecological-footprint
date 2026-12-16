@@ -59,7 +59,38 @@ test('增速链数据校验：缺链接、增速错配和截止日不一致失�
   const missing = clone(raw); missing.growthLinks = missing.growthLinks.slice(0, 3);
   assert.ok(Verify.validateGrowthLinks(missing, registry).some((error) => error.includes('缺少 2021→2022')));
   const wrongRate = clone(raw); wrongRate.growthLinks[0].ratePct = 9;
-  assert.ok(Verify.validateGrowthLinks(wrongRate, registry).some((error) => error.includes('与对应 GDP 记录')));
+  assert.ok(Verify.validateGrowthLinks(wrongRate, registry).some((error) => error.includes('canonical GDP 记录')));
   const wrongCutoff = clone(raw); wrongCutoff.growthLinks[0].dataCutoffAt = '2026-12-15';
   assert.ok(Verify.validateGrowthLinks(wrongCutoff, registry).some((error) => error.includes('截止日')));
+});
+
+test('缺中间年份或链接 toYear 不匹配时断链，不跨年套用增速', () => {
+  const result = Decoupling.evaluate([{ year: 2018, ef_gha: 100 }, { year: 2020, ef_gha: 105 }], economic.growthLinks, { dataCutoffAt: economic.dataCutoffAt, efBasis: 'production' });
+  assert.deepStrictEqual(result.pairs, []);
+  assert.strictEqual(result.series[1].realGdpIndex, null);
+  assert.ok(result.missing.includes('gdpGrowth:2018->2020'));
+});
+
+test('增速链只能绑定目标年 canonical 发布，不能回填 2023 初核', () => {
+  const { economic: raw, registry } = loadInputs();
+  const tampered = clone(raw); tampered.decoupling.gapYears = []; tampered.decoupling.seriesEnd = 2023;
+  tampered.growthLinks.push({ fromYear: 2022, toYear: 2023, baseYear: 2020, ratePct: 5.2, releaseId: 'nbs-gdp-2023-initial-20240118', releaseStage: 'initial', publishedAt: '2024-01-18', sourceId: 'nbs-gdp-2023-initial-20240118', dataCutoffAt: raw.dataCutoffAt });
+  const errors = Verify.validateGrowthLinks(tampered, registry);
+  assert.ok(errors.some((error) => error.includes('canonical')), JSON.stringify(errors));
+});
+
+test('产业修约容差只允许 2019/2021 最终核实记录且上限 1', () => {
+  const { economic: raw, registry } = loadInputs();
+  const wrongYear = clone(raw); wrongYear.releases.find((account) => account.year === 2020).sectorSumTolerance = 1;
+  assert.ok(Verify.validateAccounts(wrongYear, registry).some((error) => error.includes('只允许容差 0')));
+  const tooLarge = clone(raw); tooLarge.releases.find((account) => account.year === 2019).sectorSumTolerance = 2;
+  assert.ok(Verify.validateAccounts(tooLarge, registry).some((error) => error.includes('只允许容差 1')));
+});
+
+test('forNational 拒绝地域和口径错配，直接 evaluate 要求官方链元数据完整', () => {
+  assert.throws(() => Decoupling.forNational(economic, National.nationalAccount, { country: 'world', efBasis: 'production' }), /地域不一致/);
+  assert.throws(() => Decoupling.forNational(economic, National.nationalAccount, { efBasis: 'deficit' }), /efBasis/);
+  assert.throws(() => Decoupling.forNational(economic, () => ({ country: 'world', year: 2018, ef_production: { gha: 1, missing: [] }, ef_consumption: { gha: 1, missing: [] } }), { efBasis: 'production' }), /地域不一致/);
+  const link = { fromYear: 2018, toYear: 2019, baseYear: 2015, ratePct: 6, dataCutoffAt: economic.dataCutoffAt };
+  assert.throws(() => Decoupling.evaluate([{ year: 2018, ef_gha: 100 }, { year: 2019, ef_gha: 101 }], [link], { dataCutoffAt: economic.dataCutoffAt }), /缺少发布版本/);
 });

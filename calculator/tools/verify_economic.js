@@ -80,8 +80,9 @@ function validateAccounts(economic, registry) {
     if (account.sectors.some((sector) => !isNumber(sector.valueAdded_亿元) || sector.valueAdded_亿元 < 0)) errors.push(`${at}.sectors: 增加值必须有限且非负`);
     const sectorSum = account.sectors.reduce((sum, sector) => sum + sector.valueAdded_亿元, 0);
     const sectorTolerance = account.sectorSumTolerance === undefined ? 0 : account.sectorSumTolerance;
-    if (!isNumber(sectorTolerance) || sectorTolerance < 0) errors.push(`${at}.sectorSumTolerance: 必须是非负有限数`);
-    if (isNumber(gdp.value) && Math.abs(sectorSum - gdp.value) > sectorTolerance + 1e-9) errors.push(`${at}.sectors: 三次产业合计 ${sectorSum} 不等于 GDP ${gdp.value}（容差 ${sectorTolerance}）`);
+    const allowedTolerance = ['nbs-gdp-2019-final-20201230', 'nbs-gdp-2021-final-20221227'].includes(gdp.releaseId) ? 1 : 0;
+    if (sectorTolerance !== allowedTolerance) errors.push(`${at}.sectorSumTolerance: 该发布记录只允许容差 ${allowedTolerance}`);
+    if (isNumber(gdp.value) && Math.abs(sectorSum - gdp.value) > allowedTolerance + 1e-9) errors.push(`${at}.sectors: 三次产业合计 ${sectorSum} 不等于 GDP ${gdp.value}（容差 ${allowedTolerance}）`);
   }
   try {
     const canonical = Build.selectCanonicalAccounts(economic);
@@ -91,7 +92,7 @@ function validateAccounts(economic, registry) {
 }
 
 function validateGrowthLinks(economic, registry) {
-  const errors = [], links = economic.growthLinks, byRelease = new Map((economic.releases || []).map((account) => [account.gdp.releaseId, account]));
+  const errors = [], links = economic.growthLinks, canonical = Build.selectCanonicalAccounts(economic, economic.dataCutoffAt), canonicalByYear = new Map(canonical.map((account) => [account.year, account]));
   if (!Array.isArray(links)) return ['economic.growthLinks: 必须是数组'];
   const sourceIds = new Set((registry.sources || []).map((source) => source.id)), linkByFrom = new Map();
   for (const [index, link] of links.entries()) {
@@ -102,9 +103,9 @@ function validateGrowthLinks(economic, registry) {
     if (!['initial', 'revised', 'final'].includes(link.releaseStage)) errors.push(`${at}.releaseStage: 无效发布阶段`);
     if (!sourceIds.has(link.sourceId)) errors.push(`${at}.sourceId: 来源不存在`);
     if (!isIsoDate(link.publishedAt) || link.dataCutoffAt !== economic.dataCutoffAt) errors.push(`${at}: 发布日期无效或截止日与经济包不一致`);
-    const source = (registry.sources || []).find((item) => item.id === link.sourceId), account = byRelease.get(link.releaseId);
-    if (!account) errors.push(`${at}.releaseId: 找不到对应 GDP 发布记录`);
-    else if (account.year !== link.toYear || account.gdp.releaseId !== link.releaseId || account.gdp.constantGrowthRatePct !== link.ratePct || account.gdp.constantGrowthBaseYear !== link.baseYear || account.gdp.publishedAt !== link.publishedAt || account.gdp.releaseStage !== link.releaseStage) errors.push(`${at}: 与对应 GDP 记录的年份、增速、基期或发布版本不一致`);
+    const source = (registry.sources || []).find((item) => item.id === link.sourceId), account = canonicalByYear.get(link.toYear);
+    if (!account) errors.push(`${at}.releaseId: 找不到目标年的 canonical GDP 记录`);
+    else if (account.gdp.releaseId !== link.releaseId || account.sourceId !== link.sourceId || account.gdp.constantGrowthRatePct !== link.ratePct || account.gdp.constantGrowthBaseYear !== link.baseYear || account.gdp.publishedAt !== link.publishedAt || account.gdp.releaseStage !== link.releaseStage) errors.push(`${at}: 与目标年 canonical GDP 记录的来源、增速、基期或发布版本不一致`);
     if (source && (source.releaseId !== link.releaseId || source.publishedAt !== link.publishedAt || !source.dataYears.includes(link.toYear) || source.dataCutoffAt !== economic.dataCutoffAt)) errors.push(`${at}.sourceId: 来源版本、年份或截止日不匹配`);
     if (linkByFrom.has(link.fromYear)) errors.push(`${at}: 同一 fromYear 存在重复链接`);
     linkByFrom.set(link.fromYear, link);

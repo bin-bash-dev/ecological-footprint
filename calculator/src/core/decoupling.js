@@ -4,6 +4,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+  const isIsoDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(new Date(`${value}T00:00:00Z`).getTime());
   const TOLERANCE = 1e-12;
   const direction = (value) => !isNumber(value) ? null : value > 0 ? 'growth' : value < 0 ? 'decline' : 'zero';
   const near = (value, threshold) => Math.abs(value - threshold) <= TOLERANCE;
@@ -53,7 +54,8 @@
     for (const link of growthLinks) {
       if (!Number.isInteger(link.fromYear) || !Number.isInteger(link.toYear) || link.toYear !== link.fromYear + 1) throw new Error('growthLink 的 fromYear/toYear 必须连续');
       if (!isNumber(link.ratePct) || link.ratePct <= -100 || !Number.isInteger(link.baseYear)) throw new Error('growthLink 的 ratePct/baseYear 无效');
-      if (options.dataCutoffAt && link.dataCutoffAt !== options.dataCutoffAt) throw new Error(`growthLink ${link.fromYear}→${link.toYear} 的截止日不一致`);
+      if (!link.releaseId || !['initial', 'revised', 'final'].includes(link.releaseStage) || !isIsoDate(link.publishedAt) || !link.sourceId || !isIsoDate(link.dataCutoffAt)) throw new Error('growthLink 缺少发布版本、发布日期、来源或截止日元数据');
+      if (!isIsoDate(options.dataCutoffAt) || link.dataCutoffAt !== options.dataCutoffAt) throw new Error(`growthLink ${link.fromYear}→${link.toYear} 的截止日不一致`);
       if (linkByFrom.has(link.fromYear)) throw new Error(`重复 growthLink：${link.fromYear}`);
       linkByFrom.set(link.fromYear, link);
     }
@@ -63,7 +65,7 @@
       const year = years[index], observation = byYear.get(year);
       if (index > 0) {
         const previousYear = years[index - 1], link = linkByFrom.get(previousYear), previousIndex = realIndex.get(previousYear);
-        if (!link) { missing.push(`gdpGrowth:${previousYear}->${year}`); warnings.push(`${previousYear}→${year} 缺官方实际增速，实量指数链在此中断。`); }
+        if (!link || link.toYear !== year) { missing.push(`gdpGrowth:${previousYear}->${year}`); warnings.push(`${previousYear}→${year} 缺官方实际增速，实量指数链在此中断。`); }
         else if (previousIndex === null || previousIndex === undefined) realIndex.set(year, null);
         else {
           const nextIndex = previousIndex * (1 + link.ratePct / 100); realIndex.set(year, nextIndex);
@@ -96,9 +98,15 @@
     if (!economicData || !economicData.decoupling) throw new Error('经济数据包缺少 decoupling 配置');
     if (typeof nationalAccount !== 'function') throw new Error('nationalAccount 必须是函数');
     const config = economicData.decoupling, gapYears = config.gapYears || [], end = Math.max(config.seriesEnd, ...gapYears.map((item) => item.year));
+    const country = options.country || (economicData.nefbaReference && economicData.nefbaReference.country) || 'china';
+    const expectedCountry = (economicData.nefbaReference && economicData.nefbaReference.country) || 'china';
+    if (country !== expectedCountry) throw new Error('country 与经济数据包地域不一致');
+    if (!['production', 'consumption'].includes(options.efBasis)) throw new Error('efBasis 必须是 production 或 consumption');
     const observations = [];
     for (let year = config.seriesStart; year <= end; year++) {
-      const account = nationalAccount({ country: options.country || 'china', year });
+      const account = nationalAccount({ country, year });
+      if (account.country && account.country !== country) throw new Error(`${year} 年账户地域不一致`);
+      if (account.year !== year) throw new Error(`${year} 年账户年份不一致`);
       const side = options.efBasis === 'consumption' ? account.ef_consumption : account.ef_production;
       const complete = side && Array.isArray(side.missing) && side.missing.length === 0 && isNumber(side.gha) && side.gha >= 0;
       observations.push({ year, ef_gha: complete ? side.gha : null });

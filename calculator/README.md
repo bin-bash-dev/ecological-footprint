@@ -126,7 +126,7 @@ calculator/
 │   ├── footprint_diagram.js   课堂生态足迹示意图与动画
 │   ├── classroom_ui.js        高中课堂版双模式界面
 │   └── app.js                 唯一依赖装配与启动组合根
-├── tests/                     98 项 node:test 测试（原 78 项 + 7 项经济数据 + 9 项强度 + 4 项脱钩测试）
+├── tests/                     102 项 node:test 测试（原 78 项 + 7 项经济数据 + 9 项强度 + 8 项脱钩测试）
 ├── tools/
 │   ├── build_accounts.js      baselines JSON → accounts_2026.js
 │   ├── build_economic.js      经济审核 JSON → economic_accounts.js

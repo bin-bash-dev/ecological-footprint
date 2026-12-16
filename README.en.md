@@ -94,7 +94,7 @@ See [docs/README.md](docs/README.md) for the reading order. The calculator's own
 
 ## Development and verification
 
-- Unit, property, economic-data, style & architecture tests: `cd calculator && node --test` (currently 98).
+- Unit, property, economic-data, style & architecture tests: `cd calculator && node --test` (currently 102).
 - Browser verification: `calculator/tools/browser_check.cjs` (currently 25 paths). It covers the classroom wizard, footprint diagram, teacher dashboard, local saving, themes, projection mode, 390 px layouts, six-category personal results, country and city economic intensity, decoupling, average-day views, parameter search, and export.
 - Pushes to `main` deploy `calculator/` to GitHub Pages after all tests pass: <https://bin-bash-dev.github.io/ecological-footprint/>.
 - Module boundaries, script order, and state conventions: [ARCHITECTURE.md](ARCHITECTURE.md).
