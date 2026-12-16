@@ -38,8 +38,10 @@ test('生态足迹示意图：六类释义保持概念性，结果边界明确�
     assert.ok(!/你|可核算|gha/.test(it.desc), '释义不应指向学生结果：' + it.name);
   }
   assert.ok(!/[0-9０-９%％]/.test(D.SCOPE_NOTE + D.IMAGE.alt));
-  assert.strictEqual(D.RESULT_SCOPE, '只含你填写的食物、家庭能源和出行，不是完整生态足迹；不能与六类地类的概念示意相加。');
+  assert.strictEqual(D.RESULT_SCOPE, '只含你填写并能复算的项目，不是完整生态足迹；图上的六类数值和活动构成是同一批贡献的两种分法，不能相加，也不能与六类地类的概念示意相加。');
   assert.ok(!/[0-9０-９%％]|3\.57|全国/.test(D.RESULT_SCOPE), '结果说明不应写死数值或引入全国参照');
+  assert.strictEqual(D.SCALE_NOTE, '比例说明：图中六块区域的大小不按比例；六类数字标签大小固定，只写数值；只有活动构成卡里的短条长度按数值比例绘制。');
+  assert.ok(!/[0-9０-９%％]/.test(D.SCALE_NOTE) && D.SCALE_NOTE.includes('不按比例') && D.SCALE_NOTE.includes('按数值比例'), '图解应同时写明哪些按比例、哪些不按比例');
 });
 
 test('生态足迹示意图：原图为冻结版本 1536×1024，各类高亮框都落在图内且互不重叠', () => {
@@ -56,15 +58,21 @@ test('生态足迹示意图：原图为冻结版本 1536×1024，各类高亮框
 
 test('生态足迹示意图：在 Node 中只提供数据与结果摘要，摘要随 ClassroomResult 变化，构建 DOM 时明确报错', () => {
   const pick = (s) => ({ direct: s.direct, planets: s.planets, largest: s.largest, headline: s.headline, modules: s.modules.map((m) => [m.id, m.name, m.gha, m.share]) });
-  const base = K.calculate(K.DEFAULTS);
+  const base = K.calculate(K.DEFAULTS), PENDING = [['wood', '木材纸品', '—', '—'], ['land', '住房占地', '—', '—']];
   assert.deepStrictEqual([base.direct_gha, base.planets], [0.8199, 0.5540]);
-  assert.deepStrictEqual(pick(D.summarize(base)), { direct: '0.820', planets: '0.55', largest: '食物', headline: '可核算足迹 0.820 gha/年 · 0.55 个地球当量', modules: [['food', '食物', '0.582', '70.9%'], ['housing', '家庭能源', '0.238', '29.1%'], ['transport', '出行', '0.000', '0.0%']] });
-  D.summarize(base).modules.forEach((m, i) => { assert.strictEqual(m.ratio, base.modules[i].share, '构成条宽度应直接来自 share：' + m.name); });
+  assert.deepStrictEqual(pick(D.summarize(base)), { direct: '0.820', planets: '0.55', largest: '食物', headline: '可核算足迹 0.820 gha/年 · 0.55 个地球当量', modules: [['food', '食物', '0.582', '70.9%'], ['housing', '家庭能源', '0.238', '29.1%'], ['transport', '出行', '0.000', '0.0%'], ...PENDING] });
+  assert.deepStrictEqual(D.summarize(base).lands.map((l) => [l.id, l.tag, l.status]), [['crop', '0.220 gha', 'known'], ['forest', '待补', 'missing'], ['grazing', '0.176 gha', 'known'], ['fishing', '0.185 gha', 'known'], ['built', '待补', 'missing'], ['carbon', '0.238 gha', 'known']], '六类标签直接来自 ClassroomResult.six');
+  assert.strictEqual(D.summarize(base).lands[4].text, '待补（住房实际占地未填写）');
+  assert.strictEqual(D.summarize(base).complete, false);
+  const partial = D.summarize(K.calculate({ ...K.DEFAULTS, timberM3: 0.05, paperKg: 3 })).lands[1];
+  assert.deepStrictEqual([partial.tag, partial.text], ['0.032+待补', '已知 0.032 gha，另有待补（纸品缺换算系数）']);
+  assert.strictEqual(D.summarize({ modules: [] }).lands, null, '没有六类字段的旧快照仍可摘要');
+  D.summarize(base).modules.forEach((m, i) => { assert.strictEqual(m.ratio, base.modules[i].share ?? 0, '构成条宽度应直接来自 share，待补组为 0 宽：' + m.name); });
   const baseSummary = D.summarize(base);
   assert.deepStrictEqual([baseSummary.directValue, baseSummary.planetsValue], [base.direct_gha, base.planets], '动画数字应从当前结果的原始数值生成');
   assert.deepStrictEqual(baseSummary.modules.map((m) => [m.ghaValue, m.shareValue]), base.modules.map((m) => [m.gha, m.share]), '三项原始数值应直接来自当前结果');
   const noMeat = K.calculate({ ...K.DEFAULTS, meat: 0 });
-  assert.deepStrictEqual(pick(D.summarize(noMeat)), { direct: '0.662', planets: '0.45', largest: '食物', headline: '可核算足迹 0.662 gha/年 · 0.45 个地球当量', modules: [['food', '食物', '0.424', '64.0%'], ['housing', '家庭能源', '0.238', '36.0%'], ['transport', '出行', '0.000', '0.0%']] }, '摘要应随输入重新计算，而不是常量');
+  assert.deepStrictEqual(pick(D.summarize(noMeat)), { direct: '0.662', planets: '0.45', largest: '食物', headline: '可核算足迹 0.662 gha/年 · 0.45 个地球当量', modules: [['food', '食物', '0.424', '64.0%'], ['housing', '家庭能源', '0.238', '36.0%'], ['transport', '出行', '0.000', '0.0%'], ...PENDING] }, '摘要应随输入重新计算，而不是常量');
   const car = K.calculate({ ...K.DEFAULTS, commute: 'gasoline', distanceKm: 20, occupants: 1 }), carSummary = D.summarize(car);
   assert.strictEqual(carSummary.largest, car.largest.name);
   assert.strictEqual(carSummary.direct, car.direct_gha.toFixed(3));
@@ -76,6 +84,21 @@ test('生态足迹示意图：在 Node 中只提供数据与结果摘要，摘�
   assert.throws(() => D.make({ result: base }), /需要浏览器 DOM/);
   assert.strictEqual(D.running(), 0);
   assert.ok(D.STEP_MS >= 3000, '自动播放每类至少停留 3 秒，便于课堂讲解');
-  assert.deepStrictEqual(D.SCENES, [...D.ITEMS.map((it) => it.id), 'result'], '动画先依次高亮六类，最后一幕标出三项构成');
+  assert.deepStrictEqual(D.SCENES, [...D.ITEMS.map((it) => it.id), 'result'], '动画先依次高亮六类，最后一幕标出活动构成');
   assert.ok(D.RESULT_MS >= 2000 && D.RESULT_MS < D.STEP_MS, '三项构成的出场应完整播完且不拖长');
+});
+
+test('生态足迹示意图：六类数值标签落在画面内，不压住任何高亮框，也互不重叠', () => {
+  const VIEW = { width: 960, height: 640 }, PAD = [1, 1.6];
+  const ring = ([l, t, w, h]) => [(l - PAD[0]) * VIEW.width / 100, (t - PAD[1]) * VIEW.height / 100, (w + 2 * PAD[0]) * VIEW.width / 100, (h + 2 * PAD[1]) * VIEW.height / 100];
+  const tag = (it) => [it.tag[0], it.tag[1], D.TAG.width, D.TAG.height];
+  const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  for (const it of D.ITEMS) {
+    const [x, y, w, h] = tag(it);
+    assert.ok(x >= 0 && y >= 0 && x + w <= VIEW.width && y + h <= VIEW.height, '标签越界：' + it.name);
+    for (const other of D.ITEMS) assert.ok(!overlap(tag(it), ring(other.box)), `标签压住高亮框：${it.name} / ${other.name}`);
+    for (const other of D.ITEMS) if (other !== it) assert.ok(!overlap(tag(it), tag(other)), `标签重叠：${it.name} / ${other.name}`);
+  }
+  // 三张活动构成卡与总量面板（与 footprint_diagram.js 中 CALLOUTS、HUD 相同）
+  for (const card of [[555, 14, 114, 116], [6, 208, 114, 116], [6, 576, 188, 58], [720, 480, 232, 152]]) for (const it of D.ITEMS) assert.ok(!overlap(tag(it), card), '标签压住结果卡：' + it.name);
 });

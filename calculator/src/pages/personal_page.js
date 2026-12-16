@@ -78,7 +78,7 @@
     const { store, publish, prefs, savePrefs } = deps, O = EF.core.observation;
     const personal = kind === 'personal', key = kind + 'Observed';
     const saved = store.get('observations')?.[kind];
-    const records = Object.fromEntries(Object.entries(saved?.records || {}).filter(([date, record]) => O.isDate(date) && date === record?.date && record.period === 'observed'));
+    const records = Object.fromEntries(Object.entries(saved?.records || {}).filter(([date, record]) => { const input = record?.input || record; return O.isDate(date) && date === input?.date && input.period === 'observed'; }));
     const sourceDefault = personal ? '本人记录（自报）' : '城市活动记录（用户填报）';
     let last = null;
     const status = el('p', { role: 'status', class: 'compare-note' });
@@ -112,13 +112,13 @@
       all[kind] = { selected: last.input.date, records }; store.save('observations', all);
     }
     function load(date, initial = false) {
-      const record = records[date];
+      const record = records[date], input = record?.input || record;
       try {
-        if (record) last = O.calculate(kind, record);
-        dateField.input.value = date; source.input.value = record?.source || sourceDefault;
-        if (name) name.input.value = record?.name || '';
+        if (record) last = record.result ? { input, result: record.result } : O.calculate(kind, record);
+        dateField.input.value = date; source.input.value = input?.source || sourceDefault;
+        if (name) name.input.value = input?.name || '';
         for (const [id, field] of Object.entries(numbers)) {
-          const value = id === 'population' ? record?.population : record?.values[id];
+          const value = id === 'population' ? input?.population : input?.values[id];
           field.setValue(value == null ? '' : String(value));
         }
         history.select.value = record ? date : '';
@@ -139,7 +139,7 @@
       try {
         last = O.calculate(kind, { date: dateField.input.value, source: source.input.value, name: name?.input.value, population, values: activities });
       } catch (error) { stale(error.message); return; }
-      records[last.input.date] = last.input; remember(); syncHistory(); show();
+      records[last.input.date] = { ...last.input, result: last.result }; remember(); syncHistory(); show();
       status.textContent = `已保存 ${last.input.date} 的实测记录。`;
     }
     const node = el('div', { class: 'split-form observation-form', hidden: true }, [

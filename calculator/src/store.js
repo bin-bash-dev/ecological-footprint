@@ -28,7 +28,7 @@
         const tpl = templates[k] || (d.length && isObj(d[0]) ? d[0] : null);
         out[k] = tpl ? v.filter(isObj).map((it) => mergeKnown(tpl, it, templates)) : v.filter((it) => typeof it === 'string' || isNum(it));
       } else if (isObj(d)) out[k] = mergeKnown(d, v, templates);
-      else if (d === null ? (v === null || isNum(v)) : typeof d === 'number' ? isNum(v) : typeof d === typeof v) out[k] = v;
+      else if (d === null ? (v === null || isNum(v)) : typeof d === 'number' ? (v === null || isNum(v)) : typeof d === typeof v) out[k] = v;
     }
     return out;
   }

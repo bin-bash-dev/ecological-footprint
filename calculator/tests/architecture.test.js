@@ -14,6 +14,7 @@ const Version = require('../src/version.js');
 const Exporter = require('../src/export_service.js');
 const Regional = require('../src/core/regional.js');
 const Contributions = require('../src/core/contributions.js');
+const Extensions = require('../src/pages/regional_extensions.js');
 const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected}（容差 ${tolerance}）`);
 const input = (extra = {}) => ({ householdSize: 3, quick: { electricity: 1, goods: 1 }, ...extra });
 
@@ -24,10 +25,10 @@ test('核心 facade 保持旧接口，课堂不再读取个人私有模型', () 
   assert.strictEqual(typeof C.personalFootprint, 'function');
   assert.strictEqual(typeof C.regionalFootprint, 'function');
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const scripts = ['src/accounts_2026.js', 'src/economic_accounts.js', 'src/core/personal.js', 'src/core/regional.js', 'src/core/contributions.js', 'src/core/national.js', 'src/core/economic_account.js', 'src/core/observation.js', 'src/core/footprint_intensity.js', 'src/core/decoupling.js', 'src/core/scenario.js', 'src/core/scale.js', 'src/pages/regional_page.js'];
+  const scripts = ['src/accounts_2026.js', 'src/economic_accounts.js', 'src/core/personal.js', 'src/core/regional.js', 'src/core/contributions.js', 'src/core/national.js', 'src/core/economic_account.js', 'src/core/observation.js', 'src/core/footprint_intensity.js', 'src/core/decoupling.js', 'src/core/scenario.js', 'src/core/scale.js', 'src/core/pressure.js', 'src/core/environmental.js', 'src/core/sector.js', 'src/core/transition.js', 'src/pages/regional_extensions.js', 'src/pages/regional_page.js', 'src/print_service.js', 'src/app.js'];
   const positions = scripts.map((script) => index.indexOf(`src="${script}"`));
   assert.ok(positions.every((position) => position >= 0)); assert.ok(positions.every((position, i) => i === 0 || position > positions[i - 1]));
-  for (const file of ['economic_account.js', 'observation.js', 'footprint_intensity.js', 'decoupling.js', 'scenario.js', 'contributions.js']) {
+  for (const file of ['economic_account.js', 'observation.js', 'footprint_intensity.js', 'decoupling.js', 'scenario.js', 'contributions.js', 'environmental.js', 'sector.js', 'transition.js']) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', file), 'utf8');
     assert.ok(!source.includes('document.') && !source.includes('localStorage') && !source.includes('fetch('));
   }
@@ -256,6 +257,11 @@ test('区域六类：页面口径下缺地类不用已知小计判断压力，�
   assert.deepStrictEqual(Regional.regionalFootprint(fuel(0), cityOpts).ef_production.missing, []);
   assert.strictEqual(Contributions.regionalSixClasses(fuel(5), cityOpts).rows.find((row) => row.land === 'carbon').production.status, 'missing');
   assert.ok(Regional.regionalFootprint(fuel(5), cityOpts).ef_production.missing.some((key) => key.startsWith('otheroil')));
+  const orchardInput = { ...cityInput(), areas: { ...cityInput().areas, orchard: null } }, orchardResult = Regional.regionalFootprint(orchardInput, cityOpts);
+  const orchardSix = Contributions.regionalSixClasses(orchardInput, cityOpts);
+  assert.strictEqual(orchardResult.bc.gha, null); assert.strictEqual(orchardSix.totals.supply.total_gha, null);
+  near(orchardResult.bc.known_gha, orchardSix.totals.supply.known_gha, 1e-12);
+  assert.ok(orchardResult.bc.known_gha > 0 && orchardSix.rows.find(row => row.land === 'crop').supply.known_gha > 0);
 });
 
 test('区域缺项：数量留空的生产/调入/调出行与显式 null 燃料进入缺项，阻断压力与强度，并与六类明细一致', () => {
@@ -340,6 +346,62 @@ test('跨尺度对照：同城两份不同个人答案只改变本人列，城�
   assert.strictEqual(chosenPayload.result.options.oceanMode, 'account');
   const center = ResultCenter.createResultCenter(); center.publish('personal', a.result, a.input);
   assert.ok(Number.isFinite(Date.parse(center.get('personal').publishedAt)));
+});
+
+test('区域扩展快照：深圳独立示例不并入 gha，国家只有产出占比，城市缺分产业件，实测日不附加', () => {
+  const country = National.nationalAccount({ country: 'china', year: 2023 }); country.scale = 'country';
+  const before = JSON.parse(JSON.stringify(country));
+  const ext = Extensions.build(country, { scale: 'country', country: 'china', year: 2023 }, null);
+  assert.deepStrictEqual(country, before, '组装扩展不改动足迹结果');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ext)), ext);
+  const { water, air } = ext.environmental;
+  assert.strictEqual(water.ratio, 219396.14 / 209955.02); assert.strictEqual(air.ratio, 357 / 365);
+  assert.deepStrictEqual([water.numerator, water.denominator, water.unit, water.year, water.region], [219396.14, 209955.02, '万立方米', 2023, '深圳市（未含深汕）']);
+  assert.deepStrictEqual([air.numerator, air.denominator, air.unit, air.year], [357, 365, '天', 2023]);
+  assert.ok(water.source.startsWith('https://swj.sz.gov.cn/') && air.source.startsWith('https://www.sz.gov.cn/'));
+  assert.strictEqual(ext.environmental.addableToGha, false); assert.ok(water.limits.length && air.limits.length);
+  const gdp = require('../src/economic_accounts.js').accounts.find((account) => account.year === 2023);
+  assert.deepStrictEqual([ext.sector.status, ext.sector.accountSource, ext.sector.ranked, ext.sector.method, ext.sector.coverage], ['output-share-only', 'country-canonical', false, null, null]);
+  assert.deepStrictEqual(ext.sector.sectors.map((row) => row.sectorId), gdp.sectors.map((row) => row.sectorId));
+  ext.sector.sectors.forEach((row, i) => {
+    near(row.valueAddedShare, gdp.sectors[i].valueAdded_亿元 / gdp.gdp.value, 1e-12);
+    assert.deepStrictEqual([row.footprint_gha, row.intensity_ghaPer10kCny, row.productivity_10kCnyPerGha, row.capacityUtilization], [null, null, null, null], '缺证据时不从占比反推');
+    assert.ok(row.missing.includes('footprint') && row.missing.includes('capacity') && !('rank' in row));
+  });
+  const city = cityResult(), cityExt = Extensions.build(city, cityInput(), null);
+  assert.deepStrictEqual([cityExt.sector.status, cityExt.sector.accountSource, cityExt.sector.sectors], ['missing-sectors', 'city-input', []]);
+  assert.ok(cityExt.sector.missing.includes('sectors')); assert.deepStrictEqual(cityExt.environmental, ext.environmental, '示例不随当前城市变化');
+  assert.deepStrictEqual([ext.transition.status, ext.transition.evaluation], ['not-applied', null]);
+  assert.strictEqual(Extensions.build({ period: 'observed', kind: 'regional' }, {}, null), null);
+});
+
+test('区域扩展现金流：合成示例回本、折现未回本、缺民生与超上限显式，无效输入不覆盖已应用结果', () => {
+  const draft = { ...Extensions.DEFAULT_DRAFT }, parsed = Extensions.parseTransitionDraft(draft);
+  assert.ok(parsed.ok);
+  for (const key of ['entity', 'region', 'industry', 'currency', 'priceBasis', 'startYear', 'endYear']) assert.strictEqual(parsed.input.baseline[key], parsed.input.candidate[key], '两方案共用 ' + key);
+  const recovered = Extensions.evaluateTransition(parsed.input).evaluation;
+  assert.deepStrictEqual([recovered.status, recovered.paybackStatus, recovered.paybackYears, recovered.netBenefit], ['calculated', 'recovered', 2, 0]);
+  assert.deepStrictEqual([recovered.employment.change, recovered.income.change], [{ low: -6, high: -2 }, { low: -600, high: -400 }]);
+  const stressed = Extensions.evaluateTransition(Extensions.parseTransitionDraft({ ...draft, discountRatePct: '10', investmentLimit: '100', 'income.source': '' }).input).evaluation;
+  assert.deepStrictEqual([stressed.status, stressed.paybackStatus, stressed.paybackYears, stressed.investmentExceeded], ['partial', 'notRecovered', null, true]);
+  assert.ok(stressed.netBenefit < 0); assert.deepStrictEqual(stressed.income, { status: 'unverified', change: null }, '缺民生来源不按 0 计');
+  for (const [patch, key] of [[{ endYear: '2025' }, 'endYear'], [{ endYear: '2060' }, 'endYear'], [{ 'candidate.investment': 'abc' }, 'candidate.investment'], [{ entity: ' ' }, 'entity'], [{ 'employment.candidate.high': '1' }, 'employment.candidate.high'], [{ discountRatePct: '-100' }, 'discountRatePct']]) {
+    const res = Extensions.parseTransitionDraft({ ...draft, ...patch });
+    assert.strictEqual(res.ok, false); assert.ok(res.errors[key], key);
+  }
+  const instance = Extensions.create(), city = cityResult();
+  assert.strictEqual(instance.attach(city, cityInput()).extensions.transition.status, 'not-applied');
+  assert.ok(instance.applyTransition(draft).ok);
+  const rejected = instance.applyTransition({ ...draft, endYear: '2000' });
+  assert.strictEqual(rejected.ok, false); assert.ok(rejected.errors.endYear);
+  instance.attach(city, cityInput());
+  assert.strictEqual(city.extensions.transition.status, 'applied'); assert.deepStrictEqual(city.extensions.transition.evaluation, recovered, '无效草稿不覆盖已应用结果');
+  assert.strictEqual(city.extensions.transition.input.baseline.endYear, 2027);
+  const observed = { period: 'observed', extensions: {} }; instance.attach(observed, {});
+  assert.ok(!('extensions' in observed), '实测日结果不携带年度扩展');
+  const payload = Exporter.buildPayload({ kind: 'regional', entry: { result: city, input: cityInput() } }, 'test');
+  assert.strictEqual(Object.keys(payload).length, 8); assert.deepStrictEqual(payload.result.extensions, city.extensions);
+  instance.clearTransition(); assert.strictEqual(instance.attach(city, cityInput()).extensions.transition.status, 'not-applied');
 });
 
 test('Pages 上传与部署分离，权限完整，重跑沿用实际产物名且部署重试不重复上传', () => {

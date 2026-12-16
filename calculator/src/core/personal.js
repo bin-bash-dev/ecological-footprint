@@ -147,6 +147,7 @@
     const housingEnergy = Energy.energyFootprint({ fuels: housingFuels, electricity_kWh: electricityKWh, gridFactor, boundary: 'terminal' }, opts);
     const housingPerCapita = housingEnergy.gha / householdSize, housingCO2 = housingEnergy.co2_t / householdSize;
     const transport = input.transport || {}, transportItems = []; let transportCO2 = 0;
+    const evConflict = transport.car_type === 'ev' && transport.car_km === 0 && L.isNum(transport.ev_kWh) && transport.ev_kWh > 0;
     if (L.isNum(transport.car_km) && transport.car_km > 0) {
       if (transport.car_type === 'ev') {
         const evKWh = L.isNum(transport.ev_kWh) ? L.reqNN(transport.ev_kWh, 'ev_kWh') : transport.car_km * 0.16, co2 = evKWh * gridFactor / 1000;
@@ -160,6 +161,7 @@
     const missingTransport = input.food?.mode === 'detailed' ? TRANSPORT_FIELDS
       .filter(key => Object.hasOwn(transport, key) && transport[key] == null)
       .map(key => 'transport.' + key) : [];
+    if (evConflict) missingTransport.push('transport.car_km');
     for (const [key, label, { value: factor }] of PASSENGER_MODES) {
       if (L.isNum(transport[key]) && transport[key] > 0) { const co2 = passengerCO2(transport[key], factor); transportCO2 += co2; transportItems.push({ mode: label, activity: transport[key] + ' 人公里', co2_t: co2, factor: factor + ' gCO2/人公里' }); }
     }
@@ -176,6 +178,7 @@
     const measuredTransport = transportItems.reduce((sum, item) => item.estimated ? sum : sum + item.co2_t, 0) * transportFp.K;
     const measured = measuredFood + measuredEnergy + measuredTransport;
     const warnings = [...plan.warnings, ...housingEnergy.warnings];
+    if (evConflict) warnings.push('小汽车里程为 0 但纯电用电量大于 0，请核对。');
     if (!L.isNum(input.builtUp_m2) && P.value('base.housing_floor_area') === null) warnings.push(`人均住房建筑面积基线未核到官方原表，建设用地按国家人均 ${L.round(BUILT_FIXED)} gha 固定，不随住房面积缩放。`);
     if (assumedFuels.length) warnings.push(`${assumedFuels.join('、')}留空，按全国人均用量估算。家中不用的燃料请填 0。`);
     if (NAT_ELEC !== null) warnings.push('生活用电、天然气、液化石油气和煤炭的全国基线来自《中国统计年鉴2025》表 9-13（2023）；全国基线未单列交通，交通及其他未覆盖项仍进入校准分摊。');

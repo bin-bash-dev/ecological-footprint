@@ -76,7 +76,7 @@
     const factors = [...fields.factors, factor(P.CARBON.S, opts.S), factor(P.get('carbon.ocean.' + k.oceanMode)), ...eqfFactors(opts, 'forest')];
     return record({ ...fields, factors, land: 'carbon', co2_t: co2, K: k.K,
       formula: fields.formula + ' × K ÷ 分母；K = 12/44 × (1 − 海洋吸收份额) × 林地均衡因子 ÷ 固碳率',
-      gha: co2 === null || denominator === null ? null : co2 * k.K / denominator });
+      gha: co2 === null ? null : co2 === 0 ? 0 : denominator === null ? null : co2 * k.K / denominator });
   }
   function fuelRecord(id, fields, opts, energy = {}, divisor = 1) {
     const fuel = P.fuel(id);

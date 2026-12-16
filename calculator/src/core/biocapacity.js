@@ -6,18 +6,22 @@
   'use strict';
   function biocapacity(areas, opts = {}) {
     opts = opts || {}; const eqfSet = opts.eqfSet || 'nfa-2026-derived', yfSet = opts.yfSet || 'china-2026-derived', byLand = L.emptyLands(), factor = {}, missing = [];
-    const separateOrchard = areas && Object.hasOwn(areas, 'orchard');
+    const separateOrchard = areas && Object.hasOwn(areas, 'orchard'), knownByLand = L.emptyLands();
     for (const land of L.LAND5) {
       const fields = land === 'crop' && separateOrchard ? ['crop', 'orchard'] : [land];
-      let area = 0, complete = true;
+      let area = 0, knownArea = 0, hasKnown = false, complete = true;
       for (const key of fields) {
         if (!areas || !L.isNum(areas[key])) { missing.push(`areas.${key}`); complete = false; }
-        else area += L.reqNN(areas[key], 'areas.' + key);
+        else {
+          const value = L.reqNN(areas[key], 'areas.' + key);
+          area += value; knownArea += value; hasKnown = true;
+        }
       }
       factor[land] = F.bcFactor(yfSet, opts, land); byLand[land] = complete ? area * factor[land] : null;
+      knownByLand[land] = hasKnown ? knownArea * factor[land] : null;
     }
     byLand.carbon = null;
-    const known = L.LAND5.some((land) => byLand[land] !== null) ? L.sumLands(byLand) : null;
+    const known = L.LAND5.some((land) => knownByLand[land] !== null) ? L.sumLands(knownByLand) : null;
     const total = missing.length ? null : known;
     const population = L.isNum(opts.population) && opts.population > 0 ? opts.population : null;
     const perCapita = population && total !== null ? total / population : null;

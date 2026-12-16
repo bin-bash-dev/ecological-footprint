@@ -20,11 +20,12 @@
   const savePrefs = () => store.save('prefs', prefs);
   const resultCenter = EF.resultCenter.createResultCenter();
   const exporter = EF.exportService;
-  const printer = EF.printService.create({ P, C: EF.calc, Cases: EF.cases, Classroom: EF.classroom, U, Scale: EF.core.scale, observationReport: EF.pages.personal.observationReport });
+  const printer = EF.printService.create({ P, C: EF.calc, Cases: EF.cases, Classroom: EF.classroom, U, Scale: EF.core.scale, observationReport: EF.pages.personal.observationReport, extensionsReport: EF.pages.regionalExtensions.report });
   const draftOptions = (draft) => {
     if (!draft || typeof draft !== 'object') return null;
     try { return EF.pages.personal.restorePersonal(draft).opts; } catch (error) { return null; }
   };
+  /* 个人页先保存有效草稿再发布，发布时的草稿参数即该快照所用的参数。 */
   const publishedPersonalOptions = { value: null };
   const publish = (kind, result, input) => {
     resultCenter.publish(kind, result, input);

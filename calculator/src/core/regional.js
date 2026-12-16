@@ -44,12 +44,22 @@
     }
     const bc = BC.biocapacity(input.areas || {}, { eqfSet, yfSet, eqfScale: scale, population });
     const canCompare = bc.gha_total !== null && !productionMissing.length, efTotal = L.sumLands(production), efcTotal = consumption ? L.sumLands(consumption) : null, carbonShare = efTotal > 0 ? production.carbon / efTotal : null;
-    const perCapita = (lands) => L.roundLands(Object.fromEntries(L.LANDS.map((land) => [land, L.isNum(lands[land]) ? lands[land] / population : null])), 8);
+    const missingLand = new Set();
+    for (const key of productionMissing) {
+      if (key === 'bio') for (const land of BIO_LANDS) missingLand.add(land);
+      else if (key.startsWith('bio.')) missingLand.add(key.slice(4));
+      else if (key === 'builtUp_ha') missingLand.add('built');
+      else if (key === 'electricity' || key === 'fuels' || key.startsWith('fuels.')) missingLand.add('carbon');
+      else { const product = P.product(key.split('（')[0]); if (product) missingLand.add(product.land); }
+    }
+    if (energy.missing.length) missingLand.add('carbon');
+    const perCapita = (lands, missing = new Set()) => L.roundLands(Object.fromEntries(L.LANDS.map((land) => [land, missing.has(land) ? null : L.isNum(lands[land]) ? lands[land] / population : null])), 8);
+    const byLand = (lands) => Object.fromEntries(L.LANDS.map((land) => [land, missingLand.has(land) ? null : L.round(lands[land])]));
     const bcDeducted = bc.gha_total === null ? null : bc.gha_total * 0.88;
     const out = {
       name: input.name || '', year: input.year || null, population, boundary: consumption ? 'production+consumption' : 'production',
-      ef_production: { missing: productionMissing, gha_by_land: L.roundLands(production), percapita_by_land: perCapita(production), gha: L.round(efTotal), per_capita: L.round(efTotal / population) },
-      ef_consumption: consumption ? { missing: [...productionMissing], gha_by_land: L.roundLands(consumption), percapita_by_land: perCapita(consumption), gha: L.round(efcTotal), per_capita: L.round(efcTotal / population) } : null,
+      ef_production: { missing: productionMissing, gha_by_land: byLand(production), percapita_by_land: perCapita(production, missingLand), gha: L.round(efTotal), per_capita: L.round(efTotal / population) },
+      ef_consumption: consumption ? { missing: [...productionMissing], gha_by_land: byLand(consumption), percapita_by_land: perCapita(consumption, missingLand), gha: L.round(efcTotal), per_capita: L.round(efcTotal / population) } : null,
       bc: { known_gha: L.round(bc.known_gha), missing: bc.missing, gha_by_land: L.roundLands(bc.gha_by_land), percapita_by_land: perCapita(bc.gha_by_land), gha: L.round(bc.gha_total), gha_deducted: L.round(bcDeducted), per_capita: L.round(bc.gha_per_capita), per_capita_deducted: L.round(bc.gha_per_capita_deducted), factor_by_land: bc.factor_by_land, carbon_supply: 'not_applicable' },
       deficit_gha: !canCompare ? null : L.round(efTotal - bc.gha_total), deficit_gha_deducted: !canCompare ? null : L.round(efTotal - bcDeducted),
       deficit_per_capita: !canCompare ? null : L.round(efTotal / population - bc.gha_per_capita), deficit_per_capita_deducted: !canCompare ? null : L.round(efTotal / population - bc.gha_per_capita_deducted),

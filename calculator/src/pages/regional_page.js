@@ -1,8 +1,8 @@
 /* regional 页面：mount 接收明确依赖，不读取其他页面 DOM。 */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../params.js'), require('../calc.js'), require('../cases.js'), require('../ui.js'), require('../store.js'), require('./helpers.js'), require('../core/economic_account.js'), require('../core/land.js'));
-  else { root.EF = root.EF || {}; root.EF.pages = root.EF.pages || {}; root.EF.pages.regional = factory(root.EF.params, root.EF.calc, root.EF.cases, root.EF.ui, root.EF.store, root.EF.pageHelpers, root.EF.core.economicAccount, root.EF.core.land); }
-}(typeof self !== 'undefined' ? self : this, function (P, C, K, U, ST, H, EA, Land) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../params.js'), require('../calc.js'), require('../cases.js'), require('../ui.js'), require('../store.js'), require('./helpers.js'), require('../core/economic_account.js'), require('../core/land.js'), require('./regional_extensions.js'));
+  else { root.EF = root.EF || {}; root.EF.pages = root.EF.pages || {}; root.EF.pages.regional = factory(root.EF.params, root.EF.calc, root.EF.cases, root.EF.ui, root.EF.store, root.EF.pageHelpers, root.EF.core.economicAccount, root.EF.core.land, root.EF.pages.regionalExtensions); }
+}(typeof self !== 'undefined' ? self : this, function (P, C, K, U, ST, H, EA, Land, RX) {
   'use strict';
   const { el, fmt, pct, icon } = U, clone = ST.clone;
   const LAND_META = Land.LAND_META, FLOW_TAGS = { bio: '生产', imports: '调入', exports: '调出' };
@@ -10,6 +10,9 @@
   function create(deps = {}) {
     const saved = deps.saved || {}, store = deps.store, publish = deps.publish || (() => {}), prefs = deps.prefs || {}, savePrefs = deps.savePrefs || (() => {});
     const personalSnapshot = deps.personalSnapshot || (() => null), goTo = deps.goTo || (() => {});
+    const extensions = RX.create();
+    /* 年度区域快照在发布前附上扩展指标；指定实测日结果由实测编辑器单独发布，不经过这里。 */
+    const publishRegional = (result, input) => { extensions.attach(result, input); publish('regional', result, input); };
 
   // ================= 区域 =================
   const ROW_TPL = { product: 'grain', amount: null }, REGIONAL_DEF = { name: '', year: 2024, population: 100000, popType: '年末常住人口', bio: [{ product: 'grain', amount: null }, { product: 'vegetables', amount: null }, { product: 'meat', amount: null }], imports: [], exports: [], fuels: {}, electricity_kWh: null, gridFactor: 0.5306, boundary: 'terminal', builtUp_ha: null, areas: { crop: null, orchard: null, forest: null, grazing: null, fishing: null, built: null }, opts: { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024', oceanMode: 'account' }, economic: { gdpValue_亿元: null, priceMode: 'current', baseYear: null, releaseStage: '', releaseId: '', publishedAt: '', sourceTitle: '', sourceUrl: '' } };
@@ -354,13 +357,13 @@
       const outcome = attachScenario(res, rLast.input, parsed.assumptions);
       if (!outcome.ok) { scenarioUi.attempt = { kind: outcome.kind, messages: outcome.messages }; renderOutput(); return; }
       scenarioUi.applied = { ...parsed.assumptions }; scenarioUi.attempt = null;
-      publish('regional', res, rLast.input); renderOutput();
+      publishRegional(res, rLast.input); renderOutput();
     }
     function reset() {
       if (rLast && rLast.res === res) detachScenario(res, rLast.input);
       scenarioUi.draft = { ...SCENARIO_DEFAULT_DRAFT }; scenarioUi.applied = null; scenarioUi.attempt = null;
       for (const { field, control } of controls) control.setValue(SCENARIO_DEFAULT_DRAFT[field.key]);
-      if (rLast && rLast.res === res) publish('regional', res, rLast.input);
+      if (rLast && rLast.res === res) publishRegional(res, rLast.input);
       renderOutput();
     }
     renderOutput();
@@ -387,7 +390,8 @@
       U.card({ title: '环境压力与账户核验', icon: 'globe' }, [U.kpiGrid([{ k: '碳足迹占比（生产）', v: pct(res.carbon_share), u: '碳吸收需求 ÷ 生产需求' }, { k: '消费口径碳占比', v: pct(pressure.carbon_share), u: '消费碳吸收 ÷ 消费总需求' }, { k: '人口', v: res.population.toLocaleString('zh-CN'), u: '人（不随日值换算）' }]), el('p', { class: 'compare-note', text: `公布值：生产 ${res.account.published.production_per_capita}、消费 ${res.account.published.consumption_per_capita}、承载力 ${res.account.published.biocap_per_capita} gha/人；完整分项和：生产 ${res.account.componentSums.production_per_capita}、消费 ${res.account.componentSums.consumption_per_capita}、承载力 ${res.account.componentSums.biocap_per_capita}。差异为账户舍入，不强行改平。` }), el('a', { href: res.account.url, target: '_blank', rel: 'noopener', text: '查看 NEFBA 2026 官方账户工作簿 ↗' })]),
       economicCard(res, period, null),
       scenarioCard(res, period),
-      decouplingCard(res)
+      decouplingCard(res),
+      extensionCard(res, period)
     );
     if (res.warnings.length) pane.appendChild(U.notice('warn', '口径与限制', res.warnings));
     if (res.coverage.missing.length) pane.appendChild(U.notice('bad', '账户缺项（未用 0 或旧值填充）', res.coverage.missing));
@@ -406,8 +410,9 @@
     if (result.economic) result.economic.decoupling = countryDecoupling();
     result.pressure = EF.core.pressure.forRegional(result); result.presentation = { period };
     if (scenarioUi.applied && !attachScenario(result, input, scenarioUi.applied).ok) scenarioUi.applied = null;
-    rLast = { res: result, sens: null, input, error: null }; publish('regional', result, input);
+    rLast = { res: result, sens: null, input, error: null }; publishRegional(result, input);
   }
+  const extensionCard = (res, period) => extensions.card(res, { period, republish: () => { if (rLast && rLast.res === res) publishRegional(res, rLast.input); } });
   let nationalAccountCache = null;
   const nationalReference = () => nationalAccountCache || (nationalAccountCache = EF.core.national.nationalAccount({ country: 'china', year: 2023 }));
   /* 城市与国家列取自同一 regional 快照；只有本人列随个人页最近有效快照更新。 */
@@ -425,7 +430,7 @@
     } else result.pressure = EF.core.pressure.forRegional(result, 'production');
     result.six_classes = EF.core.contributions.regionalSixClasses(input, opts);
     attachComparison(result, input);
-    result.presentation = { period }; rLast = { res: result, sens: scale === 'city' ? evaluation : null, input, error: null }; publish('regional', result, input);
+    result.presentation = { period }; rLast = { res: result, sens: scale === 'city' ? evaluation : null, input, error: null }; publishRegional(result, input);
   }
   const SIDE_LABELS = { production: '生产', bioImports: '调入', bioExports: '调出', supply: '供给' };
   const periodTools = (period) => ({ value: (x) => EF.core.scale.valueForPeriod(x, period), digits: period === 'day' ? 8 : 4, unit: period === 'day' ? 'gha/人·日' : 'gha/人·年', flow: period === 'day' ? 'gha/日' : 'gha/年' });
@@ -544,7 +549,7 @@
     if (mode === 'period' && rLast?.res && rLast.res.scale !== requestedScale) mode = 'scale';
     if (mode === 'period') {
       if (regionalScaleControl) regionalScaleControl.setValue(requestedScale); if (regionalPeriodControl) regionalPeriodControl.setValue(requestedPeriod);
-      if (rLast && rLast.res) { rLast.res.presentation = { period: requestedPeriod }; if (rLast.res.scale !== 'country' && rLast.input) attachComparison(rLast.res, rLast.input); publish('regional', rLast.res, rLast.input); }
+      if (rLast && rLast.res) { rLast.res.presentation = { period: requestedPeriod }; if (rLast.res.scale !== 'country' && rLast.input) attachComparison(rLast.res, rLast.input); publishRegional(rLast.res, rLast.input); }
     } else if (requestedScale === 'country' && (mode === 'scale' || !n)) {
       try { publishCountry(requestedPeriod); } catch (e) { rLast = { res: rLast && rLast.res, sens: rLast && rLast.sens, input: rLast && rLast.input, error: e.message }; }
     } else if (mode === 'scale' || !n) {
@@ -578,6 +583,7 @@
     );
     pane.appendChild(U.card({ title: '环境压力（可追溯指标）', sub: pressure.reference + '；不合成主观评分', icon: 'globe' }, [U.kpiGrid([{ k: '压力倍数（EF/BC）', v: fmt(pressure.pressure_ratio, 2), u: '需求 ÷ 承载力' }, { k: pressure.deficit_per_capita === null ? '供需差额（待补数据）' : '生态赤字/盈余', v: fmt(periodValue(pressure.deficit_per_capita), period === 'day' ? 8 : 4), u: unit }, { k: '碳足迹占比', v: pct(pressure.carbon_share), u: '碳吸收需求 ÷ 总需求', tone: 'blue' }]), el('p', { class: 'compare-note', text: pressure.note + (scale === 'person' ? ' 个人视图使用世界人均承载力参照，不等同于本地生态赤字。' : '') })]));
     if (scale === 'city') pane.appendChild(economicCard(res, period, rLast.input && rLast.input.economic));
+    pane.appendChild(extensionCard(res, period));
     if (res.warnings.length) pane.appendChild(U.notice('warn', '提示', res.warnings));
     appendRegionalNotices(pane, res, period);
     if (sens) pane.appendChild(U.card({ title: '敏感性分析（人均 ' + unit + '）', sub: def === null ? '供需数据补齐后显示各情景的赤字' : '比较各情景的赤字符号是否一致', icon: 'sliders' }, [U.dataTable([{ label: '情景' }, { label: '足迹', num: true }, { label: '承载力', num: true }, { label: '承载力扣 12%', num: true }, { label: '赤字（扣 12%）', num: true }, { label: '碳占比', num: true }], sens.rows.map((w) => [w.label, fmt(periodValue(w.ef_per_capita), period === 'day' ? 8 : 3), fmt(periodValue(w.bc_per_capita), period === 'day' ? 8 : 3), fmt(periodValue(w.bc_deducted), period === 'day' ? 8 : 3), fmt(periodValue(w.deficit), period === 'day' ? 8 : 3), pct(w.carbon_share)]), { label: '敏感性分析' }), el('p', { class: 'compare-note', style: 'margin-top:.75rem', text: '碳吸收地的不确定性来自森林固碳率 0.73 ± 0.37。' })]));
