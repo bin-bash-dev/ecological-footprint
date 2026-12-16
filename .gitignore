@@ -11,10 +11,8 @@ calculator/data/MEE_2023_electricity_factors.pdf
 calculator/data/MEE_provincial_GHG_guide_2025.pdf
 calculator/data/ghg_guide_2025.txt
 
-# Local research papers (third-party full texts)
-docs/research/historical-papers/
-docs/research/public-papers/
-docs/research/cnki-papers/
+# Local research materials (third-party full texts and data attachments)
+docs/research/
 
 # Node / editor / OS
 node_modules/
