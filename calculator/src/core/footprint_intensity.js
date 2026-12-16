@@ -19,9 +19,14 @@
     if (!['production', 'consumption'].includes(options.efBasis)) missing.add('efBasis');
     const yearMismatch = options.sourceYear !== undefined && options.sourceYear !== null && options.sourceYear !== (account && account.year);
     if (yearMismatch) missing.add('yearMismatch');
-    const gdpValid = account && account.status !== 'missing' && account.region && account.region.id && Number.isInteger(account.year) && account.aggregation === 'total' && !yearMismatch && EconomicAccount.gdpIn10kCny(account) !== null && ['current', 'constant'].includes(gdp.priceMode) && (gdp.priceMode === 'current' ? gdp.baseYear === null : Number.isInteger(gdp.baseYear));
+    const sourceRegionName = typeof options.sourceRegionName === 'string' ? options.sourceRegionName.trim() : '';
+    const accountRegionName = account && account.region && typeof account.region.name === 'string' ? account.region.name.trim() : '';
+    const regionMismatch = Boolean(sourceRegionName && accountRegionName && sourceRegionName !== accountRegionName);
+    if (regionMismatch) missing.add('regionMismatch');
+    const gdpValid = account && account.status !== 'missing' && account.region && account.region.id && Number.isInteger(account.year) && account.aggregation === 'total' && !yearMismatch && !regionMismatch && EconomicAccount.gdpIn10kCny(account) !== null && ['current', 'constant'].includes(gdp.priceMode) && (gdp.priceMode === 'current' ? gdp.baseYear === null : Number.isInteger(gdp.baseYear) && gdp.baseYear >= 1900 && gdp.baseYear <= account.year);
     if (!gdpValid) missing.add('gdp');
-    const efValid = isNumber(options.efGha) && options.efGha >= 0 && ['production', 'consumption'].includes(options.efBasis);
+    const missingEfInput = [...missing].some((item) => item === 'ef' || item.startsWith('ef.') || item.startsWith('ef_'));
+    const efValid = isNumber(options.efGha) && options.efGha >= 0 && ['production', 'consumption'].includes(options.efBasis) && !missingEfInput;
     if (!efValid) missing.add('ef');
     const bcValid = isNumber(options.bcGha) && options.bcGha >= 0;
     if (!bcValid) missing.add('bc');
@@ -32,7 +37,7 @@
       if (bcValid) metrics.deficitIntensity.value = (options.efGha - options.bcGha) / gdp10k;
     }
     if (account && account.verificationStatus === 'unverified') warnings.push('GDP 与来源由用户提供，未经本项目独立官方复核。');
-    const deficit = bcValid && efValid ? options.efGha - options.bcGha : null;
+    const deficit = bcValid && efValid && !regionMismatch ? options.efGha - options.bcGha : null;
     return {
       regionId: account && account.region ? account.region.id : null,
       year: account && Number.isInteger(account.year) ? account.year : null,
@@ -61,18 +66,21 @@
     const efBasis = options.efBasis, side = efBasis === 'consumption' ? result.ef_consumption : result.ef_production;
     const sideMissing = side && Array.isArray(side.missing) ? side.missing : [];
     const completeSide = side && sideMissing.length === 0;
+    const bcMissing = result.bc && Array.isArray(result.bc.missing) ? result.bc.missing : [];
+    const completeBc = result.bc && bcMissing.length === 0;
     return calculate({
       account,
       efBasis,
       efGha: completeSide && isNumber(side.gha) ? side.gha : null,
-      bcGha: result.bc && isNumber(result.bc.gha) ? result.bc.gha : null,
+      bcGha: completeBc && isNumber(result.bc.gha) ? result.bc.gha : null,
       sourceYear: result.year,
+      sourceRegionName: result.name,
       accountEdition: options.accountEdition,
       revisionPolicy: options.revisionPolicy,
       dataCutoffAt: options.dataCutoffAt,
       sources: options.sources,
       estimated: options.estimated,
-      extraMissing: completeSide ? [] : [`ef_${efBasis}`, ...sideMissing.map((item) => `ef.${item}`)]
+      extraMissing: [...(completeSide ? [] : [`ef_${efBasis}`, ...sideMissing.map((item) => `ef.${item}`)]), ...bcMissing.map((item) => `bc.${item}`)]
     });
   }
 

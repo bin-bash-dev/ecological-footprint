@@ -56,6 +56,11 @@ test('强度缺项：GDP/EF 与 BC 分别失效，非有限数和年份不匹配
   assert.ok(Object.values(wrongYear.metrics).every((metric) => metric.value === null));
   const nonFinite = Intensity.forRegional({ ...base, ef_production: { gha: Infinity } }, account2023, { efBasis: 'production' });
   assert.ok(nonFinite.missing.includes('ef'));
+  const partialBc = Intensity.forRegional({ ...base, bc: { gha: 5, missing: ['areas.fishing'] } }, account2023, { efBasis: 'production' });
+  assert.ok(partialBc.metrics.footprintIntensity.value > 0 && partialBc.metrics.economicOutputPerGha.value > 0);
+  assert.strictEqual(partialBc.metrics.deficitIntensity.value, null);
+  assert.ok(partialBc.missing.includes('bc') && partialBc.missing.includes('bc.areas.fishing'));
+  assert.strictEqual(partialBc.coverage.bc, false);
 });
 
 test('强度缺项小计：已知项 gha 不可当真实零，真零仍可计算', () => {
@@ -80,6 +85,13 @@ test('直接计算门槛：非总量、缺年份和缺地区不得计算', () =>
     const result = Intensity.calculate({ ...base, account });
     assert.ok(Object.values(result.metrics).every((metric) => metric.value === null));
   }
+  const mismatch = Intensity.calculate({ ...base, sourceRegionName: '乙市' });
+  assert.ok(mismatch.missing.includes('regionMismatch') && Object.values(mismatch.metrics).every((metric) => metric.value === null));
+  const extraMissing = Intensity.calculate({ ...base, extraMissing: ['ef.bio'] });
+  assert.ok(Object.values(extraMissing.metrics).every((metric) => metric.value === null));
+  const futureBase = clone(account2023); futureBase.gdp.priceMode = 'constant'; futureBase.gdp.baseYear = 2099;
+  const invalidBase = Intensity.calculate({ ...base, account: futureBase });
+  assert.ok(Object.values(invalidBase.metrics).every((metric) => metric.value === null));
 });
 
 test('城市经济输入：缺字段不计算，完整用户提供来源仍标 unverified', () => {

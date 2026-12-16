@@ -109,7 +109,7 @@
     bio: regionalRows(g.bio), bioImports: regionalRows(g.imports), bioExports: regionalRows(g.exports),
     energy: { fuels: { ...g.fuels }, electricity_kWh: g.electricity_kWh, gridFactor: g.gridFactor, boundary: g.boundary },
     builtUp_ha: g.builtUp_ha, areas: { ...g.areas }, economic: { ...g.economic } });
-  const ECON_MISSING_LABELS = { 'economic.gdpValue_亿元': 'GDP 数值', 'economic.priceMode': '价格口径', 'economic.baseYear': '不变价基期', 'economic.releaseStage': '发布阶段', 'economic.releaseId': '发布版本号', 'economic.publishedAt': '发布日期', 'economic.sourceTitle': '来源标题', 'economic.sourceUrl': '来源 URL（HTTPS）', economic: '经济账户', gdp: '可用 GDP（数值、价格口径与基期一致）', ef: '生态足迹总量', bc: '承载力总量（面积待补时不计算差额强度）', ef_production: '生产口径足迹', ef_consumption: '消费口径足迹（未提供调入调出）', yearMismatch: 'GDP 年份与足迹年份不一致', regionId: '区域标识', year: '核算年份', efBasis: '足迹口径' };
+  const ECON_MISSING_LABELS = { 'economic.gdpValue_亿元': 'GDP 数值', 'economic.priceMode': '价格口径', 'economic.baseYear': '不变价基期', 'economic.releaseStage': '发布阶段', 'economic.releaseId': '发布版本号', 'economic.publishedAt': '发布日期', 'economic.sourceTitle': '来源标题', 'economic.sourceUrl': '来源 URL（HTTPS）', economic: '经济账户', gdp: '可用 GDP（数值、价格口径与基期一致）', ef: '生态足迹总量', bc: '承载力总量（面积待补时不计算差额强度）', ef_production: '生产口径足迹', ef_consumption: '消费口径足迹（未提供调入调出）', yearMismatch: 'GDP 年份与足迹年份不一致', regionMismatch: 'GDP 地域与足迹地域不一致', regionId: '区域标识', year: '核算年份', efBasis: '足迹口径' };
   const ECON_STAGES = { initial: '初步核算', revised: '修订', final: '最终核实' };
   const econMissingLabels = (keys) => [...new Set(keys.map((key) => ECON_MISSING_LABELS[key] || key))];
   const shownOrMissing = (value) => value === null || value === undefined || value === '' || value === 'missing' ? '缺失' : String(value);
