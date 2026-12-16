@@ -22,10 +22,10 @@ test('核心 facade 保持旧接口，课堂不再读取个人私有模型', () 
   assert.strictEqual(typeof C.personalFootprint, 'function');
   assert.strictEqual(typeof C.regionalFootprint, 'function');
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const scripts = ['src/accounts_2026.js', 'src/economic_accounts.js', 'src/core/national.js', 'src/core/economic_account.js', 'src/core/footprint_intensity.js', 'src/core/decoupling.js', 'src/core/scale.js', 'src/pages/regional_page.js'];
+  const scripts = ['src/accounts_2026.js', 'src/economic_accounts.js', 'src/core/national.js', 'src/core/economic_account.js', 'src/core/footprint_intensity.js', 'src/core/decoupling.js', 'src/core/scenario.js', 'src/core/scale.js', 'src/pages/regional_page.js'];
   const positions = scripts.map((script) => index.indexOf(`src="${script}"`));
   assert.ok(positions.every((position) => position >= 0)); assert.ok(positions.every((position, i) => i === 0 || position > positions[i - 1]));
-  for (const file of ['economic_account.js', 'footprint_intensity.js', 'decoupling.js']) {
+  for (const file of ['economic_account.js', 'footprint_intensity.js', 'decoupling.js', 'scenario.js']) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', file), 'utf8');
     assert.ok(!source.includes('document.') && !source.includes('localStorage') && !source.includes('fetch('));
   }

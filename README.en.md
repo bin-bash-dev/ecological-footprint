@@ -16,9 +16,9 @@ A zero-build, dependency-free ecological footprint calculator for high-school cl
 
 - **Calculator**: decoupled pure calculation services behind six pages: high-school classroom, personal, regional, case reproduction, parameter library, and method notes.
 - **Research reports**: concepts, calculation methods, data provenance, step-by-step re-calculations of three Fujian papers, and corrections based on the 2026 National Footprint and Biocapacity Accounts.
-- **Data and verification**: 254 sourced parameters, 78 unit, property, style & architecture contract tests (including 5 diagram contract tests), and 22 Chromium interaction paths.
+- **Data and verification**: 254 sourced parameters, 110 unit, property, style & architecture contract tests (including 5 diagram contract tests), and 26 Chromium interaction paths.
 
-Current versions: interface `2026.12.16.15`, parameters `2026.12.15.2`.
+Current versions: interface `2026.12.16.16`, parameters `2026.12.15.2`.
 
 The personal calculator shows six land categories with explicit modeled allocation, annual/average-day views, and traceable pressure indicators. Regional views cover person (regional per-capita), city, and China 2023. Household fuels estimated from national averages are marked; enter zero for an unused fuel. Missing land areas suppress total biocapacity and deficit; carbon biocapacity is not applicable rather than zero. The case studies distinguish project transcriptions from public yearbook data.
 
@@ -94,8 +94,8 @@ See [docs/README.md](docs/README.md) for the reading order. The calculator's own
 
 ## Development and verification
 
-- Unit, property, economic-data, style & architecture tests: `cd calculator && node --test` (currently 102).
-- Browser verification: `calculator/tools/browser_check.cjs` (currently 25 paths). It covers the classroom wizard, footprint diagram, teacher dashboard, local saving, themes, projection mode, 390 px layouts, six-category personal results, country and city economic intensity, decoupling, average-day views, parameter search, and export.
+- Unit, property, economic-data, style & architecture tests: `cd calculator && node --test` (currently 110).
+- Browser verification: `calculator/tools/browser_check.cjs` (currently 26 paths). It covers the classroom wizard, footprint diagram, teacher dashboard, local saving, themes, projection mode, 390 px layouts, six-category personal results, country and city economic intensity, decoupling, national scenarios with a user-defined footprint cap, average-day views, parameter search, and export.
 - Pushes to `main` deploy `calculator/` to GitHub Pages after all tests pass: <https://bin-bash-dev.github.io/ecological-footprint/>.
 - Module boundaries, script order, and state conventions: [ARCHITECTURE.md](ARCHITECTURE.md).
 - Change process, test requirements, and data rules: [CONTRIBUTING.md](CONTRIBUTING.md).

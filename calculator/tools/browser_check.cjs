@@ -796,6 +796,65 @@ async function main() {
     await shot('15-country-decoupling-mobile');
     await evaluate(`__efTest.choose('分类方案', 'directional', '#regional-result'); window.scrollTo(0, 0); true`); await sleep(120);
     await viewport(1440, 1000);
+    // 国家总量情景只使用已应用的年度消费口径结果。
+    const scenarioState = `(() => {
+      const entry = window.EF.app.results().regional;
+      const card = document.querySelector("#regional-result .scenario-card");
+      const read = (key) => card.querySelector("[data-scenario=" + key + "]");
+      return { applied: entry.result.economic.scenario || null, assumptions: entry.input.scenario || null,
+        status: read("status").dataset.state, period: entry.result.presentation.period,
+        invalid: read("gdp").getAttribute("aria-invalid"), text: card.textContent,
+        ordered: !!card.querySelector(".scenario-violations ~ .table-wrap"),
+        rows: [...card.querySelectorAll("tbody tr")].map((r) => r.textContent) };
+    })()`;
+    const setScenario = (fields) => evaluate(`(() => {
+      for (const [key, value] of Object.entries(${JSON.stringify(fields)})) {
+        const field = document.querySelector("[data-scenario=" + key + "]");
+        field.value = value; field.dispatchEvent(new Event("input", { bubbles: true }));
+      } return true;
+    })()`);
+    const applyScenario = () => evaluate('document.querySelector("[data-scenario=apply]").click(); true');
+    const scenarioPeriod = (label) => evaluate(`[...document.querySelectorAll('#tab-regional button')].find((b) => b.textContent.trim() === '${label}').click(); true`);
+    assert.equal((await evaluate(scenarioState)).status, 'idle');
+    await setScenario({ gdp: 5, ef: 2, limit: 1 });
+    const draft = await evaluate(scenarioState);
+    assert.equal(draft.status, 'pending'); assert.equal(draft.applied, null); assert.equal(draft.assumptions, null);
+    await applyScenario();
+    const applied = await evaluate(scenarioState);
+    assert.equal(applied.applied.validationStatus, 'unverified');
+    assert.deepStrictEqual(applied.assumptions, { gdpDeltaPct: 5, efDeltaPct: 2, maxTotalEfIncreasePct: 1 });
+    assert.ok(applied.ordered && applied.applied.violations.length === 1 && applied.text.includes('超出设定上限'));
+    assert.ok(applied.rows.length === 4 && applied.rows[2].includes('2.86%') && !applied.rows[3].includes('%'));
+    await setScenario({ gdp: -100 }); await applyScenario();
+    const badDraft = await evaluate(scenarioState);
+    assert.equal(badDraft.invalid, 'true'); assert.equal(badDraft.status, 'invalid');
+    assert.deepStrictEqual(badDraft.applied, applied.applied);
+    await scenarioPeriod('年平均日');
+    const daily = await evaluate(scenarioState);
+    assert.equal(daily.period, 'day'); assert.ok(daily.text.includes('仍按年度'));
+    assert.deepStrictEqual(daily.rows, applied.rows);
+    const exportedScenario = await evaluate(`__efTest.download(() => document.getElementById('btn-export').click()).then(({ data }) => ({ input: data.input.scenario, run: data.result.economic.scenario }))`);
+    assert.deepStrictEqual(exportedScenario, { input: applied.assumptions, run: applied.applied });
+    const printScenario = await evaluate(`document.getElementById('btn-print').click(); __efTest.text('#print-area')`);
+    assert.ok(printScenario.includes('国家总量情景（2023 年度') && printScenario.includes('未独立验证') && printScenario.includes(applied.applied.violations[0]) && printScenario.includes('2.86%'));
+    await scenarioPeriod('年度');
+    await setScenario({ gdp: 5 });
+    await viewport(390, 844, true);
+    const scenarioMobile = await evaluate(`(() => { const card = document.querySelector('.scenario-card'); card.scrollIntoView({ block: 'start' }); return { ...__efTest.overflow(), fits: [...card.querySelectorAll('.table-wrap, .scenario-result')].every((x) => x.scrollWidth <= x.clientWidth + 1) }; })()`);
+    assert.ok(scenarioMobile.fits && scenarioMobile.sw <= scenarioMobile.vw);
+    await shot('16-country-scenario-mobile');
+    await viewport(1440, 1000);
+    await evaluate(`document.querySelector('.scenario-card').scrollIntoView({ block: 'start' }); true`);
+    await shot('16-country-scenario');
+    await setScenario({ ef: -100, limit: "" }); await applyScenario();
+    const surplus = await evaluate(scenarioState);
+    assert.equal(surplus.applied.scenario.deficitStatus, 'surplus'); assert.ok(surplus.rows[3].includes('盈余'));
+    assert.equal(surplus.applied.constraints.maxTotalEfIncreasePct, null);
+    await evaluate(`document.querySelector('[data-scenario=reset]').click(); true`);
+    const resetScenario = await evaluate(scenarioState);
+    assert.equal(resetScenario.status, 'idle'); assert.equal(resetScenario.applied, null); assert.equal(resetScenario.assumptions, null);
+    pass('国家总量情景：超限前置、无效草稿、年度快照、打印导出、赤字变号、清除与 390px', { violations: applied.applied.violations, mobile: scenarioMobile });
+
     await evaluate(`[...document.querySelectorAll('#tab-regional button')].find((x) => x.textContent.trim() === '城市').click(); true`); await sleep(350);
     const decCity = await evaluate(`(() => { const r = window.EF.app.results().regional.result; return { scale: r.scale, decoupling: !!(r.economic && 'decoupling' in r.economic), card: !!document.querySelector('#regional-result .decoupling-card') }; })()`);
     assert.deepStrictEqual(decCity, { scale: 'city', decoupling: false, card: false }, '城市尺度不附加脱钩');

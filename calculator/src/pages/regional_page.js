@@ -198,6 +198,138 @@
       body
     ]);
   }
+  const SCENARIO_DEFAULT_DRAFT = { gdp: '0', ef: '0', limit: '' };
+  const SCENARIO_FIELDS = [
+    { key: 'gdp', prop: 'gdpDeltaPct', label: 'GDP 变化', hint: '相对 2023 年现价 GDP，必须大于 −100%', rule: { minExclusive: -100 } },
+    { key: 'ef', prop: 'efDeltaPct', label: '消费口径 EF 变化', hint: '相对 2023 年消费口径 EF 总量，不小于 −100%', rule: { min: -100 } },
+    { key: 'limit', prop: 'maxTotalEfIncreasePct', label: '总 EF 变化上限', optional: true, hint: '留空表示不设上限；填写时不小于 −100%', rule: { min: -100 } }
+  ];
+  /** 情景草稿只存在于本页内存：draft 为输入框原文，applied 为最近一次成功应用的三项假设，attempt 为最近一次失败的应用提示。 */
+  const scenarioUi = { draft: { ...SCENARIO_DEFAULT_DRAFT }, applied: null, attempt: null };
+  const scenarioCore = () => (typeof EF !== 'undefined' && EF.core && EF.core.scenario && typeof EF.core.scenario.evaluate === 'function' ? EF.core.scenario : null);
+  const scenarioValidator = (field) => { const check = U.numberValidator({ label: field.label, optional: !!field.optional, ...field.rule }); return (raw) => { const res = check(raw); return res.ok || !/\d$/.test(res.message) ? res : { ...res, message: res.message.replace(/-(\d)/, '−$1') + '%' }; }; };
+  function parseScenarioDraft(draft) {
+    const assumptions = {}, invalid = [];
+    for (const field of SCENARIO_FIELDS) { const res = scenarioValidator(field)(draft[field.key]); if (res.ok) assumptions[field.prop] = res.value; else invalid.push({ key: field.key, message: res.message }); }
+    return invalid.length ? { ok: false, invalid } : { ok: true, assumptions };
+  }
+  const sameAssumptions = (a, b) => !!a && !!b && SCENARIO_FIELDS.every((field) => a[field.prop] === b[field.prop]);
+  const DEFAULT_ASSUMPTIONS = parseScenarioDraft(SCENARIO_DEFAULT_DRAFT).assumptions;
+  const signedPctPoint = (value) => !U.isNum(value) ? '—' : (value > 0 ? '+' : value < 0 ? '−' : '±') + Math.abs(value).toFixed(2) + '%';
+  const amountText = (value, digits) => U.isNum(value) ? value.toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
+  const signedAmountText = (value, digits) => !U.isNum(value) ? '—' : (value > 0 ? '+' : value < 0 ? '−' : '±') + amountText(Math.abs(value), digits);
+  const DEFICIT_STATUS = { deficit: '赤字', balance: '平衡', surplus: '盈余' };
+  const assumptionText = (a) => a ? `GDP ${signedPctPoint(a.gdpDeltaPct)}、EF ${signedPctPoint(a.efDeltaPct)}、总 EF 变化上限 ${a.maxTotalEfIncreasePct === null ? '未设' : signedPctPoint(a.maxTotalEfIncreasePct)}` : '—';
+  function evaluateScenario(result, assumptions) {
+    const core = scenarioCore(), consumption = result.economic && result.economic.consumption;
+    if (!core) return { ok: false, kind: 'unavailable', messages: ['情景核心（EF.core.scenario）未加载，无法计算情景。'] };
+    if (!consumption) return { ok: false, kind: 'unavailable', messages: ['缺少国家消费口径经济数据，无法建立情景。'] };
+    let evaluation;
+    try { evaluation = core.evaluate(consumption, { ...assumptions }); } catch (e) { return { ok: false, kind: 'invalid', messages: [e.message] }; }
+    if (!evaluation || evaluation.validationStatus === 'invalid' || !evaluation.scenario || !evaluation.result) {
+      const messages = evaluation ? [...(evaluation.errors || []), ...(evaluation.violations || [])] : [];
+      return { ok: false, kind: 'invalid', messages: messages.length ? messages : ['核心判定该情景无效。'] };
+    }
+    return { ok: true, evaluation };
+  }
+  function attachScenario(result, input, assumptions) {
+    const outcome = evaluateScenario(result, assumptions);
+    if (outcome.ok) { result.economic.scenario = outcome.evaluation; input.scenario = { ...assumptions }; }
+    return outcome;
+  }
+  function detachScenario(result, input) {
+    if (result && result.economic) delete result.economic.scenario;
+    if (input) delete input.scenario;
+  }
+  function scenarioResult(evaluation, period) {
+    const base = evaluation.baseline, next = evaluation.scenario, delta = evaluation.result, limit = evaluation.constraints ? evaluation.constraints.maxTotalEfIncreasePct : null, violations = evaluation.violations || [];
+    const deficitCell = (side) => `${amountText(side.deficit_gha, 0)} · ${DEFICIT_STATUS[side.deficitStatus] || '状态缺失'}`;
+    const rows = [
+      ['GDP（亿元，现价）', amountText(base.gdp_亿元, 2), amountText(next.gdp_亿元, 2), signedAmountText(delta.gdpDelta_亿元, 2), signedPctPoint(delta.gdpDeltaPct)],
+      ['消费口径 EF（gha）', amountText(base.ef_gha, 0), amountText(next.ef_gha, 0), signedAmountText(delta.efDelta_gha, 0), signedPctPoint(delta.efDeltaPct)],
+      ['足迹强度 EF/GDP（gha/万元）', amountText(base.intensity_ghaPer10kCNY, 4), amountText(next.intensity_ghaPer10kCNY, 4), signedAmountText(delta.intensityDelta_ghaPer10kCNY, 4), signedPctPoint(delta.intensityDeltaPct)],
+      ['赤字 EF−BC（gha）', deficitCell(base), deficitCell(next), signedAmountText(delta.deficitDelta_gha, 0), '— 不报告']
+    ];
+    return el('div', { class: 'scenario-result', 'data-scenario': 'result', 'data-validation': evaluation.validationStatus }, [
+      el('div', { class: 'scenario-violations', 'data-scenario': 'violation', 'data-count': String(violations.length) }, [violations.length
+        ? U.notice('bad', `违反所填约束（${violations.length} 项）`, violations)
+        : U.notice('info', '未触发所填约束', limit === null ? '未设置总 EF 变化上限，没有可检查的约束；这不表示情景已通过验证。' : `总 EF 变化未超过上限 ${signedPctPoint(limit)}；这不表示情景已通过验证。`)]),
+      evaluation.errors && evaluation.errors.length ? U.notice('bad', '核心错误', evaluation.errors) : null,
+      U.dataTable([{ label: '指标（年度总量）' }, { label: '基准 2023', num: true }, { label: '情景', num: true }, { label: '变化', num: true }, { label: '相对变化', num: true }], rows, { class: 'scenario-table', label: '情景基准与变化对比' }),
+      el('dl', { class: 'econ-meta' }, [
+        ['用户假设', assumptionText({ ...evaluation.changes, maxTotalEfIncreasePct: limit })],
+        ['基准', '中国 2023 年度 · 消费口径 EF · 现价 GDP'],
+        ['承载力', `保持基准 ${amountText(base.bc_gha, 0)} gha，不随情景变化`],
+        ['赤字状态', `${DEFICIT_STATUS[base.deficitStatus] || '缺失'} → ${DEFICIT_STATUS[next.deficitStatus] || '缺失'}`],
+        ['验证状态', evaluation.validationStatus === 'unverified' ? '未独立验证（unverified）' : shownOrMissing(evaluation.validationStatus)]
+      ].flatMap(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
+      evaluation.warnings && evaluation.warnings.length ? U.notice('warn', '核心提示', evaluation.warnings) : null,
+      period === 'day' ? U.notice('info', '仍按年度显示', '当前为年平均日视图，但情景按年度总量计算，上表不做 ÷365 换算。') : null,
+      el('p', { class: 'compare-note', text: '相对变化只在基准值大于 0 时计算，否则显示 —；赤字可能为零或变号，只报告绝对变化与赤字/平衡/盈余状态。' })
+    ]);
+  }
+  function scenarioCard(res, period) {
+    if (!res.economic || !res.economic.consumption) return el('span', { hidden: true });
+    const appliedEvaluation = () => (res.economic.scenario && scenarioUi.applied ? res.economic.scenario : null);
+    const status = el('p', { class: 'scenario-status', 'data-scenario': 'status' }), output = el('div', { class: 'scenario-output' });
+    const controls = SCENARIO_FIELDS.map((field) => {
+      const control = U.numberField({ key: 'scenario.' + field.key, label: field.label, unit: '%', value: scenarioUi.draft[field.key], optional: !!field.optional, hint: field.hint, validate: scenarioValidator(field), onChange: () => {} });
+      control.input.setAttribute('data-scenario', field.key);
+      control.input.addEventListener('input', () => { scenarioUi.draft[field.key] = control.input.value; if (scenarioUi.attempt) { scenarioUi.attempt = null; const stale = output.querySelector('.scenario-attempt'); if (stale) stale.remove(); } syncStatus(); });
+      const check = control.validate(scenarioUi.draft[field.key]); if (!check.ok) control.setError(check.message);
+      return { field, control };
+    });
+    function syncStatus() {
+      const parsed = parseScenarioDraft(scenarioUi.draft), applied = appliedEvaluation() ? scenarioUi.applied : null;
+      let state, text;
+      if (!parsed.ok) { state = 'invalid'; text = applied ? '输入无效，不能应用；下方仍是上次有效结果，导出与打印不含当前草稿。' : '输入无效，不能应用；修正标红字段后再应用。'; }
+      else if (applied && sameAssumptions(parsed.assumptions, applied)) { state = 'applied'; text = '已应用：下方结果与导出使用这组假设。'; }
+      else if (applied) { state = 'pending'; text = '有未应用的修改：下方仍是上次应用的结果，按“应用情景”或 Enter 更新。'; }
+      else if (sameAssumptions(parsed.assumptions, DEFAULT_ASSUMPTIONS)) { state = 'idle'; text = '尚未应用情景，基础结果与导出不含情景。'; }
+      else { state = 'pending'; text = '有未应用的草稿：按“应用情景”或 Enter 后才计算，草稿不进入导出。'; }
+      status.setAttribute('data-state', state); if (status.textContent !== text) status.textContent = text;
+    }
+    function renderOutput() {
+      U.clear(output);
+      const attempt = scenarioUi.attempt, evaluation = appliedEvaluation();
+      if (attempt) output.appendChild(el('div', { class: 'scenario-attempt' }, [U.notice('bad', attempt.kind === 'unavailable' ? '情景未计算' : '未应用：输入无效', [...attempt.messages, evaluation ? `下方保留上次有效结果（${assumptionText(scenarioUi.applied)}）。` : '当前没有已应用的情景，基础结果未改变。'])]));
+      if (evaluation) output.appendChild(scenarioResult(evaluation, period));
+      syncStatus();
+    }
+    function apply() {
+      if (!rLast || rLast.res !== res) return;
+      const parsed = parseScenarioDraft(scenarioUi.draft);
+      if (!parsed.ok) {
+        scenarioUi.attempt = { kind: 'invalid', messages: parsed.invalid.map((item) => item.message) };
+        for (const item of parsed.invalid) controls.find((c) => c.field.key === item.key).control.setError(item.message);
+        renderOutput(); controls.find((c) => c.field.key === parsed.invalid[0].key).control.input.focus(); return;
+      }
+      const outcome = attachScenario(res, rLast.input, parsed.assumptions);
+      if (!outcome.ok) { scenarioUi.attempt = { kind: outcome.kind, messages: outcome.messages }; renderOutput(); return; }
+      scenarioUi.applied = { ...parsed.assumptions }; scenarioUi.attempt = null;
+      publish('regional', res, rLast.input); renderOutput();
+    }
+    function reset() {
+      if (rLast && rLast.res === res) detachScenario(res, rLast.input);
+      scenarioUi.draft = { ...SCENARIO_DEFAULT_DRAFT }; scenarioUi.applied = null; scenarioUi.attempt = null;
+      for (const { field, control } of controls) control.setValue(SCENARIO_DEFAULT_DRAFT[field.key]);
+      if (rLast && rLast.res === res) publish('regional', res, rLast.input);
+      renderOutput();
+    }
+    renderOutput();
+    return U.card({ title: '总量外生情景（用户假设）', sub: '在中国 2023 年消费口径 EF 与现价 GDP 基准上，按输入的百分比变化计算；承载力不变', icon: 'sliders', class: 'scenario-card' }, [
+      U.notice('warn', '用户假设，不是预测', 'GDP 与 EF 的变化幅度都是你输入的外生假设，本项目未独立验证（unverified）；不涉及产业、就业或投资，不表示应当采取的政策。'),
+      el('form', { class: 'scenario-form', novalidate: true, 'aria-label': '情景假设', onsubmit: (event) => { event.preventDefault(); apply(); } }, [
+        el('div', { class: 'scenario-fields' }, controls.map((c) => c.control.node)),
+        el('div', { class: 'page-actions scenario-actions' }, [
+          U.button({ text: '应用情景', icon: 'check', kind: 'primary', attrs: { type: 'submit', 'data-scenario': 'apply' } }),
+          U.button({ text: '清除情景', icon: 'reset', kind: 'ghost', attrs: { 'data-scenario': 'reset' }, onClick: reset })
+        ]),
+        status
+      ]),
+      output
+    ]);
+  }
   function renderCountryResult(pane, res, period) {
     const view = EF.core.scale.present(res, period), display = view.display, unit = period === 'day' ? 'gha/人·日' : 'gha/人·年', periodValue = (value) => EF.core.scale.valueForPeriod(value, period), pressure = res.pressure;
     const perLand = (side, land) => side && side.percapita_by_land ? side.percapita_by_land[land] : null;
@@ -207,6 +339,7 @@
       U.card({ title: '六类供需（人均）', sub: '需求六类；承载力五类，碳吸收地供给不适用', icon: 'layers' }, [U.dataTable([{ label: '地类' }, { label: '生产足迹', num: true }, { label: '消费足迹', num: true }, { label: '承载力', num: true }], C.LANDS.map((land) => [C.LAND_DISPLAY_NAMES[land], fmt(perLand(production, land), period === 'day' ? 8 : 5), consumption ? fmt(perLand(consumption, land), period === 'day' ? 8 : 5) : '—', land === 'carbon' ? '不适用' : fmt(perLand(biocapacity, land), period === 'day' ? 8 : 5)]), { class: 'six-land-table', label: '国家六类供需' }), el('p', { class: 'compare-note', text: '森林承载力可服务林产品或碳吸收，但只计一次；碳吸收需求没有独立的碳吸收地供给。' })]),
       U.card({ title: '环境压力与账户核验', icon: 'globe' }, [U.kpiGrid([{ k: '碳足迹占比（生产）', v: pct(res.carbon_share), u: '碳吸收需求 ÷ 生产需求' }, { k: '消费口径碳占比', v: pct(pressure.carbon_share), u: '消费碳吸收 ÷ 消费总需求' }, { k: '人口', v: res.population.toLocaleString('zh-CN'), u: '人（不随日值换算）' }]), el('p', { class: 'compare-note', text: `公布值：生产 ${res.account.published.production_per_capita}、消费 ${res.account.published.consumption_per_capita}、承载力 ${res.account.published.biocap_per_capita} gha/人；完整分项和：生产 ${res.account.componentSums.production_per_capita}、消费 ${res.account.componentSums.consumption_per_capita}、承载力 ${res.account.componentSums.biocap_per_capita}。差异为账户舍入，不强行改平。` }), el('a', { href: res.account.url, target: '_blank', rel: 'noopener', text: '查看 NEFBA 2026 官方账户工作簿 ↗' })]),
       economicCard(res, period, null),
+      scenarioCard(res, period),
       decouplingCard(res)
     );
     if (res.warnings.length) pane.appendChild(U.notice('warn', '口径与限制', res.warnings));
@@ -225,6 +358,7 @@
     const result = EF.core.footprintIntensity.attachEconomic(EF.core.national.nationalAccount({ country: 'china', year: 2023 }), EF.economicAccounts), input = { scale: 'country', country: 'china', year: 2023 };
     if (result.economic) result.economic.decoupling = countryDecoupling();
     result.pressure = EF.core.pressure.forRegional(result); result.presentation = { period };
+    if (scenarioUi.applied && !attachScenario(result, input, scenarioUi.applied).ok) scenarioUi.applied = null;
     rLast = { res: result, sens: null, input, error: null }; publish('regional', result, input);
   }
   function publishCity(evaluation, input, scale, period) {

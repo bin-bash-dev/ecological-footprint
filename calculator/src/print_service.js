@@ -34,6 +34,25 @@
       'expansive-coupling': '扩张耦合', 'expansive-negative-decoupling': '扩张负脱钩', 'strong-negative-decoupling': '强负脱钩',
       'weak-negative-decoupling': '弱负脱钩', 'recessive-coupling': '衰退耦合', 'recessive-decoupling': '衰退脱钩', 'stable-pressure': '压力零增长'
     };
+    function appendScenario(area, entry) {
+      if (!entry || !entry.result) return;
+      const { baseline: base, scenario: next, result: delta, changes, constraints, violations } = entry;
+      const status = { deficit: '赤字', balance: '平衡', surplus: '盈余' };
+      const limit = constraints.maxTotalEfIncreasePct;
+      const percent = (value) => value === null ? '—' : fmt(value, 2) + '%';
+      area.appendChild(el('h2', { text: `国家总量情景（${entry.year} 年度 · 消费口径）` }));
+      if (violations.length) area.appendChild(U.notice('bad', '超出用户设定上限', violations));
+      area.append(
+        el('p', { text: `用户假设，未独立验证。现价 GDP 变化 ${changes.gdpDeltaPct}%，消费足迹变化 ${changes.efDeltaPct}%，足迹变化上限${limit === null ? '未设置' : '为 ' + limit + '%'}。承载力保持 ${fmt(base.bc_gha, 2)} gha。` }),
+        table([{ label: '年度指标' }, { label: '基准', num: true }, { label: '情景', num: true }, { label: '变化量', num: true }, { label: '相对变化', num: true }], [
+          ['GDP（亿元）', fmt(base.gdp_亿元, 2), fmt(next.gdp_亿元, 2), fmt(delta.gdpDelta_亿元, 2), percent(delta.gdpDeltaPct)],
+          ['消费足迹（gha）', fmt(base.ef_gha, 2), fmt(next.ef_gha, 2), fmt(delta.efDelta_gha, 2), percent(delta.efDeltaPct)],
+          ['足迹强度（gha/万元）', fmt(base.intensity_ghaPer10kCNY, 4), fmt(next.intensity_ghaPer10kCNY, 4), fmt(delta.intensityDelta_ghaPer10kCNY, 4), percent(delta.intensityDeltaPct)],
+          ['供需差额（gha）', `${fmt(base.deficit_gha, 2)} · ${status[base.deficitStatus]}`, `${fmt(next.deficit_gha, 2)} · ${status[next.deficitStatus]}`, fmt(delta.deficitDelta_gha, 2), '—']
+        ]),
+        U.notice('warn', '适用范围', entry.warnings)
+      );
+    }
     function appendDecoupling(area, dec) {
       if (!dec) return;
       area.appendChild(el('h2', { text: `时间序列脱钩（${dec.config.seriesStart}–${dec.config.seriesEnd}，方向方案）` }));
@@ -89,6 +108,7 @@
       appendPressure(area, pressure, period, unit);
       appendEconomic(area, display.economic || r.economic);
       appendDecoupling(area, (display.economic || r.economic || {}).decoupling);
+      if (country && r.economic) appendScenario(area, r.economic.scenario);
       appendRegionalNotices(area, r, period);
     }
     function clear() { const area = document.getElementById('print-area'); if (area) U.clear(area); }

@@ -4,5 +4,5 @@
   else { root.EF = root.EF || {}; root.EF.version = factory(); }
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  return { APP_VERSION: '2026.12.16.15' };
+  return { APP_VERSION: '2026.12.16.16' };
 }));
