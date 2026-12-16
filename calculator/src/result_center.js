@@ -8,7 +8,7 @@
     const entries = Object.create(null); let sequence = 0;
     return {
       publish(kind, result, input) {
-        if (result) entries[kind] = { result: L.clone(result), input: L.clone(input), sequence: ++sequence };
+        if (result) entries[kind] = { result: L.clone(result), input: L.clone(input), sequence: ++sequence, publishedAt: new Date().toISOString() };
         else delete entries[kind];
         return entries[kind] ? L.clone(entries[kind]) : null;
       },

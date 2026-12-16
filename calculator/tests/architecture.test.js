@@ -12,6 +12,8 @@ const Pressure = require('../src/core/pressure.js');
 const ResultCenter = require('../src/result_center.js');
 const Version = require('../src/version.js');
 const Exporter = require('../src/export_service.js');
+const Regional = require('../src/core/regional.js');
+const Contributions = require('../src/core/contributions.js');
 const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected}（容差 ${tolerance}）`);
 const input = (extra = {}) => ({ householdSize: 3, quick: { electricity: 1, goods: 1 }, ...extra });
 
@@ -184,6 +186,160 @@ test('导出 payload 保持八个顶层键并携带同一结果快照', () => {
   const result = C.personalFootprint(input()), payload = Exporter.buildPayload({ kind: 'personal', entry: { result, input: input() } }, '2026.12.16.15');
   assert.deepStrictEqual(Object.keys(payload), ['kind', 'generatedAt', 'app', 'appVersion', 'paramsVersion', 'accountsSource', 'input', 'result']);
   assert.strictEqual(payload.result.total_gha, result.total_gha); assert.deepStrictEqual(payload.result.by_land, result.by_land);
+});
+
+const cityInput = () => ({ name: '测试市', year: 2023, population: 200000, popType: '年末常住人口',
+  bio: [{ product: 'grain', amount: 4e7 }, { product: 'timber', amount: 2e4 }, { product: 'milk', amount: 3e6 }, { product: 'fish', amount: 1e6 }],
+  energy: { boundary: 'terminal', electricity_kWh: 5e8, gridFactor: 0.5306, fuels: { rawcoal: 1e5 } },
+  builtUp_ha: 3000, areas: { crop: 20000, orchard: 1000, forest: 50000, grazing: 500, fishing: 800, built: 3000 } });
+const cityOpts = { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024', requireLandClasses: true };
+const personalAnswers = (kWh) => input({ householdConfirmed: true, electricityMode: 'actual', housing: { electricity_kWh: kWh, naturalGas_m3: 0, lpg_kg: 0, coal_kg: 0 } });
+function personalSnapshot(answers, sequence, options = {}) {
+  const result = C.personalFootprint(answers, options); result.pressure = Pressure.forPersonal(result);
+  return { result, input: answers, options, source: 'personal-page', sequence, publishedAt: '2026-12-16T00:00:00.000Z' };
+}
+function cityResult(value = cityInput()) {
+  const result = Regional.regionalSensitivity(value, cityOpts).base; result.scale = 'city';
+  result.pressure = Pressure.forRegional(result, 'production');
+  return result;
+}
+
+test('区域核心：人口只换算一次，全市总量、人均分项与 12% 扣除分列', () => {
+  const r = Regional.regionalFootprint(cityInput(), cityOpts);
+  assert.deepStrictEqual(r.ef_production.missing, []);
+  for (const land of C.LANDS) near(r.ef_production.percapita_by_land[land] * r.population, r.ef_production.gha_by_land[land], 0.01);
+  near(C.sumLands(r.ef_production.percapita_by_land), r.ef_production.per_capita, 0.0001);
+  assert.strictEqual(r.bc.percapita_by_land.carbon, null);
+  near(r.bc.gha_deducted, r.bc.gha * 0.88, 0.001);
+  near(r.deficit_gha, r.ef_production.gha - r.bc.gha, 0.001);
+  near(r.deficit_gha_deducted / r.population, r.deficit_per_capita_deducted, 0.0001);
+  const day = Scale.present(r, 'day');
+  near(day.display.ef_production.percapita_by_land.crop, r.ef_production.percapita_by_land.crop / 365, 1e-12);
+  assert.strictEqual(day.population, r.population);
+});
+
+test('区域六类：页面口径下缺地类不用已知小计判断压力，默认调用保持旧契约；显式 0 与缺系数区分', () => {
+  const partial = { ...cityInput(), bio: [{ product: 'grain', amount: 1000 }] };
+  const loose = Regional.regionalFootprint(partial, { ...cityOpts, requireLandClasses: false });
+  assert.deepStrictEqual(loose.ef_production.missing, []); assert.notStrictEqual(loose.deficit_per_capita, null);
+  const strict = Regional.regionalSensitivity(partial, cityOpts);
+  assert.deepStrictEqual(strict.base.ef_production.missing, ['bio.forest', 'bio.grazing', 'bio.fishing']);
+  assert.strictEqual(strict.base.deficit_per_capita_deducted, null); assert.strictEqual(strict.base.deficit_gha, null);
+  assert.ok(strict.rows.every((row) => row.deficit === null));
+  assert.strictEqual(Pressure.forRegional(strict.base, 'production').pressure_ratio, null);
+  const gdpAccount = require('../src/economic_accounts.js').accounts.find((account) => account.year === 2023), intensity = require('../src/core/footprint_intensity.js');
+  const sameYear = (result) => ({ ...result, year: gdpAccount.year, name: '' });
+  assert.notStrictEqual(intensity.forRegional(sameYear(Regional.regionalFootprint(cityInput(), cityOpts)), gdpAccount, { efBasis: 'production' }).metrics.footprintIntensity.value, null);
+  const noEnergy = Regional.regionalFootprint({ ...cityInput(), energy: { boundary: 'terminal' } }, cityOpts);
+  for (const result of [strict.base, noEnergy]) {
+    const metrics = intensity.forRegional(sameYear(result), gdpAccount, { efBasis: 'production' }).metrics;
+    assert.deepStrictEqual([metrics.footprintIntensity.value, metrics.deficitIntensity.value, metrics.economicOutputPerGha.value], [null, null, null], '缺能源或缺整类生物资源时不算经济强度');
+    assert.strictEqual(Pressure.forRegional(result, 'production').pressure_ratio, null);
+  }
+  const zeros = { ...partial, bio: [...partial.bio, ...['timber', 'milk', 'fish'].map((product) => ({ product, amount: 0 }))] };
+  assert.deepStrictEqual(Regional.regionalFootprint(zeros, cityOpts).ef_production.missing, []);
+  const six = Contributions.regionalSixClasses(partial, cityOpts);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(six)), six);
+  assert.deepStrictEqual(six.rows.map((row) => row.land), C.LANDS);
+  assert.deepStrictEqual(six.rows.filter((row) => row.production.status === 'missing').map((row) => row.land), ['forest', 'grazing', 'fishing']);
+  assert.deepStrictEqual(six.rows.find((row) => row.land === 'forest').missing, [{ id: 'bio.forest', side: 'production', question: '林地' }]);
+  const carbon = six.rows.find((row) => row.land === 'carbon');
+  assert.strictEqual(carbon.supply.status, 'not_applicable'); assert.strictEqual(carbon.supply_applicable, false); assert.strictEqual(six.totals.supply.carbon_supply, 'not_applicable');
+  assert.ok(six.rows.find((row) => row.land === 'crop').sources.some((item) => item.label === '世界单产' && item.years.length));
+  assert.ok(carbon.sources.some((item) => item.label === '电力排放因子'));
+  near(six.totals.supply.total_gha, Regional.regionalFootprint(partial, cityOpts).bc.gha, 0.001);
+  assert.strictEqual(six.totals.consumption, null);
+  const traded = Contributions.regionalSixClasses({ ...cityInput(), bioImports: [{ product: 'fish', amount: 10 }], bioExports: [{ product: 'grain', amount: null }] }, cityOpts);
+  assert.ok(traded.records.some((row) => row.side === 'bioImports') && traded.rows.find((row) => row.land === 'crop').missing.some((item) => item.side === 'bioExports'));
+  const fuel = (amount) => ({ ...cityInput(), energy: { boundary: 'primary', fuels: { otheroil: amount, rawcoal: 100 } } });
+  assert.strictEqual(Contributions.regionalSixClasses(fuel(0), cityOpts).rows.find((row) => row.land === 'carbon').production.status, 'known');
+  assert.deepStrictEqual(Regional.regionalFootprint(fuel(0), cityOpts).ef_production.missing, []);
+  assert.strictEqual(Contributions.regionalSixClasses(fuel(5), cityOpts).rows.find((row) => row.land === 'carbon').production.status, 'missing');
+  assert.ok(Regional.regionalFootprint(fuel(5), cityOpts).ef_production.missing.some((key) => key.startsWith('otheroil')));
+});
+
+test('区域缺项：数量留空的生产/调入/调出行与显式 null 燃料进入缺项，阻断压力与强度，并与六类明细一致', () => {
+  const gdpAccount = require('../src/economic_accounts.js').accounts.find((account) => account.year === 2023), intensity = require('../src/core/footprint_intensity.js');
+  const blocked = (result, basis = 'production') => {
+    const metrics = intensity.forRegional({ ...result, year: gdpAccount.year, name: '' }, gdpAccount, { efBasis: basis }).metrics;
+    return [metrics.footprintIntensity.value, metrics.deficitIntensity.value, metrics.economicOutputPerGha.value].every((value) => value === null);
+  };
+  const blankBio = { ...cityInput(), bio: [...cityInput().bio, { product: 'vegetables', amount: null }] };
+  const bio = Regional.regionalSensitivity(blankBio, cityOpts);
+  assert.deepStrictEqual(bio.base.ef_production.missing, ['vegetables']);
+  assert.strictEqual(bio.base.deficit_per_capita_deducted, null); assert.strictEqual(bio.base.deficit_gha, null); assert.ok(bio.rows.every((row) => row.deficit === null));
+  assert.strictEqual(Pressure.forRegional(bio.base, 'production').pressure_ratio, null); assert.ok(blocked(bio.base), '留空的生产行阻断经济强度');
+  assert.ok(Contributions.regionalSixClasses(blankBio, cityOpts).rows.find((row) => row.land === 'crop').missing.some((item) => item.side === 'production' && item.question === P.product('vegetables').name));
+  const complete = Regional.regionalFootprint({ ...cityInput(), bioImports: [{ product: 'fish', amount: 10 }] }, cityOpts);
+  assert.notStrictEqual(complete.ef_consumption, null); assert.ok(!blocked(complete, 'consumption'));
+  for (const [flow, product] of [['bioImports', 'fish'], ['bioExports', 'grain']]) {
+    const value = { ...cityInput(), bioImports: [{ product: 'fish', amount: 10 }], [flow]: [...(flow === 'bioImports' ? [{ product: 'fish', amount: 10 }] : []), { product, amount: null }] };
+    const result = Regional.regionalFootprint(value, cityOpts);
+    assert.strictEqual(result.ef_consumption, null, flow + ' 留空行不给消费口径'); assert.ok(result.coverage.missing.includes(`${flow}.${product}`));
+    assert.ok(blocked(result, 'consumption'), flow + ' 留空行阻断消费口径强度');
+    assert.ok(Contributions.regionalSixClasses(value, cityOpts).records.some((row) => row.side === flow && row.status === 'missing'));
+  }
+  for (const boundary of ['primary', 'terminal']) {
+    const value = { ...cityInput(), energy: { ...cityInput().energy, boundary, fuels: { rawcoal: 1e5, naturalgas: null } } };
+    const result = Regional.regionalFootprint(value, cityOpts), six = Contributions.regionalSixClasses(value, cityOpts);
+    assert.ok(result.ef_production.missing.includes('fuels.naturalgas'), boundary + ' 显式 null 燃料进入缺项');
+    assert.strictEqual(result.deficit_per_capita, null); assert.strictEqual(result.deficit_gha_deducted, null);
+    assert.strictEqual(Pressure.forRegional(result, 'production').pressure_ratio, null); assert.ok(blocked(result));
+    assert.deepStrictEqual(six.rows.find((row) => row.land === 'carbon').missing.map((item) => item.id), ['energy.fuels.naturalgas'], '核心缺项与六类明细一致');
+  }
+  const onlyBlank = Regional.regionalFootprint({ ...cityInput(), energy: { boundary: 'primary', fuels: { naturalgas: null } } }, cityOpts);
+  assert.deepStrictEqual(onlyBlank.ef_production.missing, ['fuels.naturalgas']);
+  assert.deepStrictEqual(Regional.regionalFootprint({ ...cityInput(), energy: { boundary: 'primary', fuels: {} } }, cityOpts).ef_production.missing, ['fuels']);
+  assert.deepStrictEqual(Regional.regionalFootprint({ ...cityInput(), energy: { boundary: 'primary', fuels: { rawcoal: 1e5, naturalgas: 0 } } }, cityOpts).ef_production.missing, [], '显式 0 不是缺项');
+});
+
+test('跨尺度对照：同城两份不同个人答案只改变本人列，城市总量、人均与国家列不变', () => {
+  const city = cityResult(), country = National.nationalAccount(), a = personalSnapshot(personalAnswers(1200), 1), b = personalSnapshot(personalAnswers(6000), 2);
+  const compare = (personal) => Regional.crossScaleComparison({ personal, city: { result: city, input: cityInput() }, country });
+  const first = compare(a), second = compare(b);
+  assert.strictEqual(first.columns.person.status, 'complete');
+  assert.ok(second.columns.person.per_capita > first.columns.person.per_capita);
+  assert.deepStrictEqual(first.columns.city, second.columns.city); assert.deepStrictEqual(first.columns.country, second.columns.country);
+  assert.deepStrictEqual(first.differences[0], second.differences[0]);
+  assert.notStrictEqual(first.differences[1].value, second.differences[1].value);
+  assert.strictEqual(first.columns.city.total_gha, city.ef_production.gha); assert.strictEqual(first.columns.city.per_capita, city.ef_production.per_capita);
+  assert.deepStrictEqual(first.columns.city.percapita_by_land, city.ef_production.percapita_by_land);
+  assert.strictEqual(first.columns.city.population, 200000); assert.ok(first.columns.city.denominator.includes('200,000') && first.columns.city.denominator.includes('只换算一次'));
+  near(first.columns.country.per_capita, C.sumLands(P.ACCOUNTS.china['2023'].efc_components_percapita), 0.0001);
+  assert.strictEqual(first.columns.person.per_capita, a.result.total_gha);
+  assert.deepStrictEqual(Object.keys(first.columns.person.percapita_by_land), C.LANDS);
+  near(first.differences[0].value, city.ef_production.per_capita - country.ef_production.per_capita, 1e-6);
+  near(first.differences[1].value, a.result.total_gha - country.ef_consumption.per_capita, 1e-6);
+  assert.deepStrictEqual(first.differences.map((diff) => [diff.key, diff.basis, diff.status]), [['city-country', 'production', 'reference'], ['person-country', 'consumption', 'reference'], ['person-city', 'cross', 'explain-only']]);
+  assert.strictEqual(first.differences[2].value, null); assert.ok(first.differences.every((diff) => !('rank' in diff)));
+  near(first.columns.city.pressure_ratio, city.pressure.pressure_ratio, 1e-5); near(first.columns.city.pressure_ratio_deducted, first.columns.city.pressure_ratio / 0.88, 1e-5);
+  assert.ok(first.columns.city.deduction.includes('12%') && first.columns.country.deduction.includes('不扣') && first.columns.person.deduction.includes('不扣'));
+  a.input.householdSize = 99; assert.strictEqual(first.columns.person.snapshot.input.householdSize, 3);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(first)), first);
+  const none = compare(null);
+  assert.strictEqual(none.columns.person.status, 'missing'); assert.strictEqual(none.differences[1].status, 'blocked');
+  assert.deepStrictEqual(none.columns.city, first.columns.city);
+  const partialCity = cityResult({ ...cityInput(), bio: [{ product: 'grain', amount: 1000 }] });
+  const blocked = Regional.crossScaleComparison({ personal: a, city: { result: partialCity, input: cityInput() }, country });
+  assert.strictEqual(blocked.columns.city.status, 'partial'); assert.strictEqual(blocked.columns.city.pressure_ratio, null);
+  assert.strictEqual(blocked.differences[0].status, 'blocked'); assert.strictEqual(blocked.differences[0].value, null);
+  const payload = Exporter.buildPayload({ kind: 'regional', entry: { result: { ...city, comparison: first }, input: cityInput() } }, 'test');
+  assert.deepStrictEqual(payload.result.comparison, first);
+  const personalOptions = { eqfSet: 'nfa-2026-derived', yieldSet: 'fao-2024', oceanMode: 'anthro', gridFactor: 0.5306, scalableShare: 0.5 };
+  const anthro = personalSnapshot(personalAnswers(1200), 3, { ...personalOptions }), cityOptions = { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024', oceanMode: 'account' };
+  const chosen = Regional.crossScaleComparison({ personal: anthro, city: { result: { ...city, options: cityOptions }, input: cityInput() }, country });
+  assert.notStrictEqual(chosen.columns.person.per_capita, first.columns.person.per_capita, '海洋吸收口径改变本人结果');
+  assert.deepStrictEqual(chosen.columns.person.snapshot.options, personalOptions); anthro.options.oceanMode = 'account';
+  assert.strictEqual(chosen.columns.person.snapshot.options.oceanMode, 'anthro', '本人参数为快照副本');
+  assert.ok(chosen.columns.person.parameters.includes('人为排放口径') && chosen.columns.person.parameters.includes('电网因子 0.5306') && chosen.columns.person.parameters.includes('社会分摊可调比例 0.5'));
+  assert.deepStrictEqual(chosen.columns.city.options, cityOptions); assert.ok(chosen.columns.city.parameters.includes('账户口径') && chosen.columns.city.parameters.includes('产量因子'));
+  assert.deepStrictEqual(first.columns.city.options, { eqfSet: 'nfa-2026-derived', yfSet: 'china-2026-derived', yieldSet: 'fao-2024' }); assert.ok(!first.columns.city.parameters.includes('海洋吸收'));
+  assert.strictEqual(none.columns.person.parameters, '未填写'); assert.ok(chosen.columns.country.parameters.includes('NEFBA'));
+  const chosenPayload = Exporter.buildPayload({ kind: 'regional', entry: { result: { ...city, options: cityOptions, comparison: chosen }, input: cityInput() } }, 'test');
+  assert.deepStrictEqual(chosenPayload.result.comparison.columns.person.snapshot.options, personalOptions, '区域导出携带本人参数选择');
+  assert.strictEqual(chosenPayload.result.options.oceanMode, 'account');
+  const center = ResultCenter.createResultCenter(); center.publish('personal', a.result, a.input);
+  assert.ok(Number.isFinite(Date.parse(center.get('personal').publishedAt)));
 });
 
 test('Pages 上传与部署分离，权限完整，重跑沿用实际产物名且部署重试不重复上传', () => {

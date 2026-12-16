@@ -269,6 +269,17 @@ a { color: var(--brand); text-underline-offset: 2px; } a:hover { color: var(--br
 .dual-row > span:first-child { grid-row: span 2; font-weight: 700; font-size: var(--fs-sm); color: var(--ink-2); }
 .dual-line { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem; gap: var(--sp-2); align-items: center; } .dual-line .bar-track { height: .55rem; } .dual-line em { font-style: normal; text-align: right; color: var(--muted); }
 .legend-inline { display: flex; gap: var(--sp-4); font-size: var(--fs-xs); color: var(--muted); }
+.row-product { display: grid; gap: .3rem; min-width: 0; }
+.land-tag { justify-self: start; display: inline-flex; align-items: center; gap: .35rem; padding: .05rem .55rem; font-size: var(--fs-xs); font-weight: 600; line-height: 1.5; color: var(--ink-2); background: var(--surface-3); border-radius: var(--r-pill); }
+.land-tag::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); } .land-tag[data-land="crop"]::before { background: #c59b3c; } .land-tag[data-land="grazing"]::before { background: #9cbf5a; } .land-tag[data-land="fishing"]::before { background: #4f8fc9; } .land-tag[data-land="forest"]::before { background: var(--c-forest); }
+.city-main-card .table-wrap { margin-top: var(--sp-3); } .city-main-card .kpi-v { overflow-wrap: normal; } .scope-meta { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-xs); } .city-main-card .notice { margin-top: var(--sp-2); }
+.scale-table td:last-child, .six-class-table td:nth-last-child(-n+2), .compare-scope td, .guide-table td, .six-class-detail td { white-space: normal; } .six-class-table td:nth-last-child(-n+2), .compare-scope td { min-width: 9rem; }
+.compare-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); } .compare-head > :first-child { flex: 1 1 16rem; margin: 0; }
+.compare-card .notice, .six-class-card .notice { margin-bottom: var(--sp-2); } .compare-card .disclosure, .six-class-card .disclosure { margin-top: var(--sp-3); } .compare-card .compare-note { margin-top: var(--sp-2); }
+.compare-diffs { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.compare-diffs li { padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); } .compare-diff-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.compare-diffs li[data-status="blocked"] .compare-diff-value { color: var(--amber); font-weight: 600; } .compare-caution { display: block; margin-top: .15rem; font-size: var(--fs-xs); color: var(--muted); }
+.factor-list { display: grid; gap: .15rem; font-size: var(--fs-xs); color: var(--muted); }
 .case-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--sp-3); }
 .case-card { display: grid; gap: .35rem; align-content: start; padding: var(--sp-4); text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); cursor: pointer; }
 .case-card:hover { border-color: var(--brand); } .case-card.is-selected { border-color: var(--brand); background: var(--brand-soft); }
@@ -378,4 +389,16 @@ a { color: var(--brand); text-underline-offset: 2px; } a:hover { color: var(--br
   .scenario-table tbody td { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: baseline; padding: .16rem 0; border: 0; text-align: right; white-space: normal; }
   .scenario-table tbody td::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; text-align: left; }
   .scenario-table tbody td:first-child { display: block; padding-bottom: .35rem; color: var(--ink); font-weight: 700; text-align: left; border-bottom: 1px dashed var(--line); } .scenario-table tbody td:first-child::before { content: none; }
+}
+@media (max-width: 47.5rem) {
+  .table.scale-table, .scale-table tbody, .table.compare-table, .compare-table tbody, .table.six-class-table, .six-class-table tbody, .table.guide-table, .guide-table tbody, .table.six-class-detail, .six-class-detail tbody { display: block; width: 100%; }
+  .scale-table thead, .compare-table thead, .six-class-table thead, .guide-table thead, .six-class-detail thead { display: none; }
+  .scale-table tbody tr, .compare-table tbody tr, .six-class-table tbody tr, .guide-table tbody tr, .six-class-detail tbody tr { display: block; padding: .55rem .7rem; border-bottom: 1px solid var(--line); }
+  .scale-table tbody tr:last-child, .compare-table tbody tr:last-child, .six-class-table tbody tr:last-child, .guide-table tbody tr:last-child, .six-class-detail tbody tr:last-child { border-bottom: 0; }
+  .scale-table tbody td, .compare-table tbody td, .six-class-table tbody td, .guide-table tbody td, .six-class-detail tbody td { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: baseline; min-width: 0; padding: .16rem 0; border: 0; text-align: right; white-space: normal; }
+  .scale-table tbody td::before, .compare-table tbody td::before, .six-class-table tbody td::before, .guide-table tbody td::before, .six-class-detail tbody td::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; text-align: left; }
+  .scale-table tbody td:first-child, .compare-table tbody td:first-child, .six-class-table tbody td:first-child, .guide-table tbody td:first-child, .six-class-detail tbody td:first-child { display: block; padding-bottom: .35rem; color: var(--ink); font-weight: 700; text-align: left; border-bottom: 1px dashed var(--line); }
+  .scale-table tbody td:first-child::before, .compare-table tbody td:first-child::before, .six-class-table tbody td:first-child::before, .guide-table tbody td:first-child::before, .six-class-detail tbody td:first-child::before { content: none; }
+  .scale-table tbody td:last-child, .compare-scope tbody td, .six-class-table tbody td:nth-last-child(-n+2), .guide-table tbody td, .six-class-detail tbody td { grid-template-columns: 5.5rem minmax(0, 1fr); text-align: left; }
+  .compare-head .btn { width: 100%; } .city-main-card .kpi:first-child { grid-column: 1 / -1; }
 }

@@ -10,9 +10,44 @@
       const bc = res.biocapacity;
       return el('div', { class: 'stack-col' }, [el('h4', { text: '生物承载力（2026 版参数）' }), table([{ label: '地类' }, { label: 'gha', num: true }], C.LANDS.map((land) => [C.LAND_NAMES[land], fmt(bc.gha_by_land[land], 4)])), el('p', { text: `已知地类承载力小计 ${fmt(bc.known_gha, 2)} gha。` }), U.notice('warn', null, res.note)]);
     }
+    const missingLabel = (key) => key.startsWith('bio.') && C.LAND_NAMES[key.slice(4)] ? C.LAND_NAMES[key.slice(4)] + '产品（没有数据行）' : key;
     function appendRegionalNotices(area, res, period) {
       if (res.bc.missing && res.bc.missing.length) { const subtotal = res.bc.known_gha === null ? '' : `已知地类小计 ${fmt(scale.valueForPeriod(res.bc.known_gha, period), period === 'day' ? 8 : 2)} gha/${period === 'day' ? '日' : '年'}。`; area.appendChild(U.notice('warn', '土地面积不完整', `缺少${res.bc.missing.join('、')}面积。${subtotal}暂不计算总承载力和赤字。无该地类请填 0。`)); }
-      if (res.ef_production.missing && res.ef_production.missing.length) area.appendChild(U.notice('warn', '生产足迹仅为已知项小计', `缺少 ${res.ef_production.missing.join('、')}，暂不判断赤字或盈余。`));
+      if (res.ef_production.missing && res.ef_production.missing.length) area.appendChild(U.notice('warn', '生产足迹仅为已知项小计', `缺少 ${res.ef_production.missing.map(missingLabel).join('、')}，暂不判断赤字或盈余。`));
+    }
+    const totalText = (value) => typeof value !== 'number' || !isFinite(value) ? '—' : Math.abs(value) >= 1000 ? Math.round(value).toLocaleString('zh-CN') : fmt(value, 2);
+    function appendCityTotals(area, r, period, unit, digits) {
+      const value = (x) => scale.valueForPeriod(x, period), flow = period === 'day' ? 'gha/日' : 'gha/年', bc = r.bc, efc = r.ef_consumption;
+      const rows = [['生态足迹（生产口径）', r.ef_production.gha, r.ef_production.per_capita], efc ? ['消费口径（只调整生物资源）', efc.gha, efc.per_capita] : null, ['承载力（不扣 12%）', bc.gha, bc.per_capita], ['承载力（扣 12%）', bc.gha_deducted, bc.per_capita_deducted], ['赤字/盈余（扣 12%）', r.deficit_gha_deducted, r.deficit_per_capita_deducted], ['赤字/盈余（不扣 12%）', r.deficit_gha, r.deficit_per_capita]].filter(Boolean);
+      area.append(el('h2', { text: '全市总量与城市人均' }), el('p', { class: 'mini', text: `核算年份 ${r.year || '未填'} · 人口分母 ${r.population.toLocaleString('zh-CN')} 人，城市人均 = 全市总量 ÷ 人口（只换算一次）· 承载力扣 12% 与不扣分列` }),
+        table([{ label: '指标' }, { label: '全市总量（' + flow + '）', num: true }, { label: '城市人均（' + unit + '）', num: true }], rows.map(([label, total, perCapita]) => [label, totalText(value(total)), fmt(value(perCapita), digits)])));
+    }
+    function sixClassCell(side, value) { return !side ? '—' : side.status === 'not_applicable' ? '不适用' : side.status === 'known' ? totalText(value(side.total_gha)) : side.known_gha === null ? '待补' : '已知 ' + totalText(value(side.known_gha)); }
+    function appendSixClasses(area, r, period) {
+      const six = r.six_classes; if (!six) return;
+      const value = (x) => scale.valueForPeriod(x, period), trade = !!six.totals.consumption, sides = { production: '生产', bioImports: '调入', bioExports: '调出', supply: '供给' };
+      area.append(el('h2', { text: `六类需求与五类供给（全市总量 ${period === 'day' ? 'gha/日' : 'gha/年'}）` }), table([{ label: '地类' }, { label: '生产需求', num: true }, ...(trade ? [{ label: '消费需求', num: true }] : []), { label: '供给', num: true }, { label: '缺项' }, { label: '系数来源' }],
+        six.rows.map((row) => [landName(row.land), sixClassCell(row.production, value), ...(trade ? [sixClassCell(row.consumption, value)] : []), row.supply_applicable ? sixClassCell(row.supply, value) : '不适用', row.missing.map((item) => `${sides[item.side]}：${item.question}`).join('；') || '无', row.sources.map((item) => item.label + (item.years.length ? `（${item.years.join('、')}）` : '')).join('；') || '—'])),
+        el('p', { class: 'mini', text: '碳足迹只有需求，碳吸收地供给不适用；林地承载力只计一次。' + (trade ? '消费需求只调整生物资源调入调出。' : '') }));
+    }
+    function appendComparison(area, r, period, unit, digits) {
+      const cmp = r.comparison; if (!cmp) return;
+      const value = (x) => scale.valueForPeriod(x, period), { person, city, country } = cmp.columns, none = person.status === 'missing';
+      const per = (column, x) => column.status === 'missing' ? '未填写' : fmt(value(x), digits);
+      const snap = person.snapshot;
+      area.append(el('h2', { text: '跨尺度对照（人均，' + unit + '）' }),
+        el('p', { class: 'mini', text: none ? '本人列：尚无个人研究版有效问卷。' : `本人列：${snap && snap.source === 'saved-draft' ? '本机保存的最近有效问卷' : '个人研究版最近有效快照 #' + (snap ? snap.sequence : '')}${snap && snap.published_at ? '（' + snap.published_at + '）' : ''}；城市与国家列来自本次区域快照。` }),
+        table([{ label: '项目' }, { label: '本人问卷', num: true }, { label: '城市人均', num: true }, { label: `${country.name} ${country.year}`, num: true }], [
+          ...C.LANDS.map((land) => [landName(land), per(person, person.percapita_by_land[land]), fmt(value(city.percapita_by_land[land]), digits), fmt(value(country.percapita_by_land[land]), digits)]),
+          ['合计', per(person, person.per_capita), fmt(value(city.per_capita), digits), fmt(value(country.per_capita), digits)],
+          ['压力倍数 EF/BC', none ? '未填写' : fmt(person.pressure_ratio, 2), `${fmt(city.pressure_ratio, 2)}（扣 12%：${fmt(city.pressure_ratio_deducted, 2)}）`, fmt(country.pressure_ratio, 2)]
+        ]),
+        table([{ label: '项目' }, { label: '本人问卷' }, { label: '城市人均' }, { label: `${country.name} ${country.year}` }], [
+          ['年份', person.year_note, city.year ? city.year + ' 年' : '未填', country.year + ' 年'], ['人口分母', person.denominator, city.denominator, country.denominator],
+          ['核算范围', person.boundary, city.boundary, country.boundary], ['参数选择', person.parameters || '未记录', city.parameters || '未记录', country.parameters || '—'], ['压力参照', person.pressure_reference, city.pressure_reference + '（扣与不扣 12% 分列）', country.pressure_reference], ['12% 扣除', person.deduction, city.deduction, country.deduction]
+        ]),
+        el('ul', null, cmp.differences.map((diff) => el('li', { text: `${diff.label}：${diff.status === 'reference' ? U.signed(value(diff.value), digits) + ' ' + unit : diff.status === 'blocked' ? diff.reason : '不相减，只解释差别'}。${diff.cautions.join('')}` }))),
+        ...cmp.notes.map((text) => el('p', { class: 'mini', text })));
     }
     function appendPressure(area, pressure, period, unit) {
       if (!pressure) return;
@@ -103,7 +138,10 @@
       if (country) {
         area.append(el('h2', { text: '六类供需（人均，生产 / 消费 / 承载力）' }), table([{ label: '地类' }, { label: '生产足迹（' + unit + '）', num: true }, { label: '消费足迹（' + unit + '）', num: true }, { label: '承载力（' + unit + '）', num: true }], C.LANDS.map((land) => [landName(land), fmt(perLand(production, r.ef_production, land), digits), consumption ? fmt(perLand(consumption, r.ef_consumption, land), digits) : '—', land === 'carbon' ? '不适用' : fmt(bcPerPerson(land), digits)])));
       } else {
-        area.append(table([{ label: '地类' }, { label: '足迹（' + unit + '）', num: true }, { label: '承载力（' + unit + '）', num: true }], C.LANDS.map((land) => [landName(land), fmt(perLand(production, r.ef_production, land), digits), land === 'carbon' ? '不适用' : fmt(bcPerPerson(land), digits)])));
+        appendCityTotals(area, r, period, unit, digits);
+        appendComparison(area, r, period, unit, digits);
+        appendSixClasses(area, r, period);
+        area.append(el('h2', { text: '分地类（人均）' }), table([{ label: '地类' }, { label: '足迹（' + unit + '）', num: true }, { label: '承载力（' + unit + '）', num: true }], C.LANDS.map((land) => [landName(land), fmt(perLand(production, r.ef_production, land), digits), land === 'carbon' ? '不适用' : fmt(bcPerPerson(land), digits)])));
       }
       appendPressure(area, pressure, period, unit);
       appendEconomic(area, display.economic || r.economic);

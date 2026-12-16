@@ -84,9 +84,9 @@
     const overrides = { ncv: energy.ncv?.[id], cc: energy.cc?.[id], ox: energy.ox?.[id] };
     const factors = Object.entries(overrides).map(([key, value]) => factor(fuel[key + 'Entry'], value));
     const quantity = amount(fields.value, fields.id);
-    const result = quantity === null ? null : Energy.fuelCO2(id, quantity / divisor, overrides);
+    const co2 = quantity === null ? null : quantity === 0 ? 0 : Energy.fuelCO2(id, quantity / divisor, overrides).co2_t;
     return carbonRecord({ question: fuel.name, unit: fuel.unit, ...fields, factors,
-      formula: '燃料量' + (divisor === 1 ? '' : ' ÷ 1000') + ' × 低位热值 ÷ 1000 × 含碳量 × 氧化率 × 44/12' }, result?.co2_t ?? null, opts);
+      formula: '燃料量' + (divisor === 1 ? '' : ' ÷ 1000') + ' × 低位热值 ÷ 1000 × 含碳量 × 氧化率 × 44/12' }, co2, opts);
   }
   function grid(value) {
     const national = P.ELECTRICITY.national;
@@ -226,5 +226,39 @@
     return { production: region(production), supply: { ...region(supply), carbon_supply: NA },
       consumption: trade.length ? { ...region([...production, ...trade]), scope: '仅调整生物资源调入调出' } : null };
   }
-  return { personalContributions, regionalContributions };
+  const SOURCE_KINDS = [['yield.override', '世界单产（手动）'], ['yield', '世界单产'], ['eqfScale', '均衡因子倍率（手动）'], ['eqf', '均衡因子'], ['yf', '产量因子'],
+    ['fuel', '燃料热值、含碳量与氧化率'], ['elec', '电力排放因子'], ['gridFactor', '电力排放因子（手动）'], ['carbon', '森林固碳率与海洋吸收']];
+  const sourceKind = id => (SOURCE_KINDS.find(([prefix]) => id === prefix || id.startsWith(prefix + '.')) || [null, id.split('.')[0]])[1];
+  const compactRecord = (row, side) => ({ id: row.id, side, land: row.land, question: row.question, value: row.value, unit: row.unit, gha: row.gha, status: row.status, formula: row.formula,
+    factors: row.factors.map(({ id, value, unit, dataYear, source, url }) => ({ id, value, unit, dataYear: dataYear ?? null, source: source || '', url: url || '' })) });
+  const subtotalView = summary => ({ status: summary.status, total_gha: summary.total_gha, known_gha: summary.known_gha, missing: [...summary.missing], coverage: summary.coverage });
+  function landSources(rows) {
+    const kinds = new Map();
+    for (const row of rows) for (const factor of row.factors) {
+      const label = sourceKind(factor.id), entry = kinds.get(label) || { label, years: new Set(), sources: new Set(), urls: new Set() };
+      if (factor.dataYear !== null) entry.years.add(factor.dataYear);
+      if (factor.source) entry.sources.add(factor.source);
+      if (factor.url) entry.urls.add(factor.url);
+      kinds.set(label, entry);
+    }
+    return [...kinds.values()].map(entry => ({ label: entry.label, years: [...entry.years].sort(), sources: [...entry.sources], urls: [...entry.urls] }));
+  }
+  /** 区域六类展示：需求六类（生产、仅生物资源调整的消费）、供给五类，逐类列缺项与系数来源。 */
+  function regionalSixClasses(input = {}, opts = {}) {
+    const { production, consumption, supply } = regionalContributions(input, opts);
+    const trade = consumption ? consumption.records.filter(row => row.flow === 'bioImports' || row.flow === 'bioExports') : [];
+    const records = [...production.records.map(row => compactRecord(row, 'production')), ...trade.map(row => compactRecord(row, row.flow)),
+      ...supply.records.map(row => compactRecord(row, 'supply'))];
+    const rows = L.LANDS.map(land => {
+      const own = records.filter(row => row.land === land);
+      return { land, name: L.LAND_META[land].name, supply_applicable: L.LAND_META[land].supply,
+        production: subtotalView(production.by_land[land]), consumption: consumption ? subtotalView(consumption.by_land[land]) : null, supply: subtotalView(supply.by_land[land]),
+        missing: own.filter(row => row.status === 'missing').map(({ id, side, question }) => ({ id, side, question })), sources: landSources(own) };
+    });
+    return { year: input.year ?? null, population: production.population, rows, records,
+      totals: { production: { ...subtotalView(production), per_capita: production.per_capita },
+        consumption: consumption ? { ...subtotalView(consumption), per_capita: consumption.per_capita, scope: consumption.scope } : null,
+        supply: { ...subtotalView(supply), per_capita: supply.per_capita, carbon_supply: NA } } };
+  }
+  return { personalContributions, regionalContributions, regionalSixClasses };
 }));
