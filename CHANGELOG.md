@@ -39,6 +39,13 @@
 
 - **估算对象不可变（数据核查特别约束）**：后续 Agent 核查数据时，**采用的估算方式、参数系数或计算公式可以核查并修正，但「估算的对象」绝对不可以改变**；凡是明确要求估算的项目（如简略版个人未询问项、区域城市基础、远程出行、家庭用水能耗、城市基础转型政策情景、万元 GDP 影响因素与生态赤字模拟等），**绝不允许改为留空（`null`）或删除，只能核查并校对数据是否正确**。
 
+## 2026-12-19 生态足迹示意图改用本地 WebP 展示
+
+- `calculator/assets/ecological-footprint-diagram.webp`：由冻结 PNG 原图离线转换的 1536×1024 质量 85 WebP，约 174 KB；原 PNG 保持原 SHA-256 不变。
+- `calculator/src/footprint_diagram.js`：三处 SVG 示意图统一优先加载 WebP，加载失败时回退到本地 PNG；「在新标签页查看原图」仍打开原 PNG。
+- `calculator/tests/footprint_diagram.test.js`：同时锁定原图与 WebP 的 SHA-256、尺寸与 WebP 头，并校验展示图显著小于原图。
+- 不引入公共图床、CDN 或 GitHub 代理请求；`http://`、`file://`、离线使用和“无第三方运行请求”约束保持不变。
+
 ## 2026-12-18 简略区域先展示人均生态足迹构成
 
 - `calculator/src/core/simple.js`：新增 `publishedFootprint(city, year)`，按底表城市年份返回文献刊载的人均足迹六类构成（长汀 2003 马璇等 2007 表 3、三明 2020 戚晓芳 2022 表 4、福建 2010 郑淑娟 2012 表 1），占比以刊载合计为分母；三明 2023 无刊载分项时返回 `null`。

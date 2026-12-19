@@ -6,7 +6,7 @@
   'use strict';
 
   const SCOPE_NOTE = '完整生态足迹的六类组成示意，不是你的可核算足迹；图中区域大小只作示意，不代表比例。';
-  const IMAGE = Object.freeze({ src: 'assets/ecological-footprint-diagram.png', width: 1536, height: 1024, alt: '生态足迹示意图：六类组成，面积不按比例。图中依次标注建设用地、碳足迹、林地、草地、耕地和渔业用地及其释义。' });
+  const IMAGE = Object.freeze({ src: 'assets/ecological-footprint-diagram.webp', fallbackSrc: 'assets/ecological-footprint-diagram.png', width: 1536, height: 1024, alt: '生态足迹示意图：六类组成，面积不按比例。图中依次标注建设用地、碳足迹、林地、草地、耕地和渔业用地及其释义。' });
   const RESULT_SCOPE = '只含页面设置和固定默认值中能按公式复算的项目，不是完整生态足迹；图上的六类数值和活动构成是同一批贡献的两种分法，不能相加，也不能与六类地类的概念示意相加。';
   const SCALE_NOTE = '比例说明：图中六块区域的大小不按比例；六类数字标签大小固定，只写数值；只有活动构成卡里的短条长度按数值比例绘制。';
   const RESULT_LIVE = '随你的输入重新计算';
@@ -44,6 +44,14 @@
   const GLYPHS = { play: '<path d="M8 5.5v13l10.5-6.5z"/>', pause: '<path d="M9 5.5v13M15 5.5v13"/>' };
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const active = new Set();
+
+  function illustrationImage(S) {
+    const image = S('image', { href: IMAGE.src, 'data-role': 'fd-illustration', x: 0, y: 0, width: VIEW.width, height: VIEW.height, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
+    image.addEventListener('error', () => {
+      if (image.getAttribute('href') === IMAGE.src) image.setAttribute('href', IMAGE.fallbackSrc);
+    }, { once: true });
+    return image;
+  }
 
   const isNum = (x) => typeof x === 'number' && isFinite(x);
   const PLAIN_FORMAT = { fmt: (x, n) => (isNum(x) ? x.toFixed(n) : '—'), pct: (x, n) => (isNum(x) ? (x * 100).toFixed(n) + '%' : '—') };
@@ -222,7 +230,7 @@
         S('feDropShadow', { dx: 0, dy: 2, stdDeviation: 3, 'flood-color': '#0b2a1c', 'flood-opacity': .28 })
       ]), S('mask', { id: maskId, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: VIEW.width, height: VIEW.height }, [S('rect', { x: 0, y: 0, width: VIEW.width, height: VIEW.height, fill: '#fff' }), hole])]),
       S('rect', { x: 0, y: 0, width: VIEW.width, height: VIEW.height, fill: '#f7f5ed' }),
-      S('image', { href: IMAGE.src, 'data-role': 'fd-illustration', x: 0, y: 0, width: VIEW.width, height: VIEW.height, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' }),
+      illustrationImage(S),
       S('rect', { class: 'fd-dim', 'data-role': 'fd-dim', x: 0, y: 0, width: VIEW.width, height: VIEW.height, mask: `url(#${maskId})`, 'aria-hidden': 'true' }),
       S('g', { class: 'fd-rings', 'data-role': 'fd-rings' }, rings),
       summary && summary.lands ? S('g', { class: 'fd-tags', 'data-role': 'fd-tags', 'aria-hidden': 'true' }, tags) : null,
@@ -243,7 +251,7 @@
       el('p', { class: 'fd-scale', 'data-role': 'fd-scale' }, [icon('layers'), el('span', { text: SCALE_NOTE })]),
       el('div', { class: 'fd-stage' }, [svg]), track, mobileResult
     ]);
-    const foot = el('p', { class: 'fd-figure-foot' }, [el('a', { href: IMAGE.src, target: '_blank', rel: 'noopener', text: '在新标签页查看原图' }), '，可放大阅读六类释义。']);
+    const foot = el('p', { class: 'fd-figure-foot' }, [el('a', { href: IMAGE.fallbackSrc, target: '_blank', rel: 'noopener', text: '在新标签页查看原图' }), '，可放大阅读六类释义。']);
     const node = U.card({ title: '生态足迹示意图', sub: '一段动画：你的总量常显，先依次认识六类组成和你的各类数值，最后把活动构成标到图上。', icon: 'map', class: 'footprint-diagram' }, [
       el('div', { class: 'fd-body' }, [figure, el('div', { class: 'fd-controls' }, [play, replay, status]), foot])
     ]);
@@ -356,7 +364,7 @@
       S('title', { id: titleId, text: summary ? `生态足迹示意图：估算总足迹 ${summary.total} gha/年的六类占比` : '生态足迹示意图：六类组成' }),
       S('desc', { id: descId, text: `${listText}。${COMPACT_NOTE}` }),
       S('rect', { x: 0, y: 0, width: VIEW.width, height: VIEW.height, fill: '#f7f5ed' }),
-      S('image', { href: IMAGE.src, 'data-role': 'fd-illustration', x: 0, y: 0, width: VIEW.width, height: VIEW.height, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' }),
+      illustrationImage(S),
       S('g', { class: 'fd-c-cards', 'aria-hidden': 'true' }, cards)
     ]);
     const list = el('ul', { class: 'fd-compact-list', 'data-role': 'fd-compact-list', 'aria-hidden': 'true' }, ITEMS.map((it) => {
@@ -422,7 +430,7 @@
       S('title', { id: titleId, text: '六类土地供需对照（EF vs BC）' }),
       S('desc', { id: descId, text: ITEMS.map((it) => { const r = byId[it.id]; return r ? `${it.name} EF ${fmtGha(r.ef)} vs BC ${fmtGha(r.bc)}（${r.deficit > 0 ? '超载' : '盈余'}）` : it.name; }).join('；') }),
       S('rect', { x: 0, y: 0, width: VIEW.width, height: VIEW.height, fill: '#f7f5ed' }),
-      S('image', { href: IMAGE.src, 'data-role': 'fd-illustration', x: 0, y: 0, width: VIEW.width, height: VIEW.height, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' }),
+      illustrationImage(S),
       S('g', { class: 'fd-c-cards', 'aria-hidden': 'true' }, cards)
     ]);
     const legend = el('div', { class: 'econ-bar-legend srg-sd-legend' }, [

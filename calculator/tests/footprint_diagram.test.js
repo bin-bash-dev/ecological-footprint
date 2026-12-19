@@ -11,6 +11,7 @@ const NAT = { ...K.DEFAULTS, area: 'national' };
 
 const ROOT = path.join(__dirname, '..');
 const FROZEN_SHA256 = '2379eb0fd2243c3e1860665de07452b02fbab3d59cb812f47b361a39f3cc4ea7';
+const WEBP_SHA256 = '1f0f1748830624f69c69947381f11027f5fc4d43f8d90994dcb3cc557fad79e2';
 const EXPECTED = [
   ['建设用地', '表示交通设施、住房、工业建筑物、水电库区等人类基础设施所占用的土地面积。'],
   ['碳足迹', '表示扣除海洋对碳的吸收量之后，吸收化石燃料排放的二氧化碳等所需的森林面积。'],
@@ -29,7 +30,8 @@ test('生态足迹示意图：六类顺序、名称与释义和图中文字逐�
 test('生态足迹示意图：范围说明逐字，示意图替代文本写明六类与面积不按比例', () => {
   assert.strictEqual(D.SCOPE_NOTE, '完整生态足迹的六类组成示意，不是你的可核算足迹；图中区域大小只作示意，不代表比例。');
   assert.ok(D.IMAGE.alt.startsWith('生态足迹示意图：六类组成，面积不按比例'));
-  assert.strictEqual(D.IMAGE.src, 'assets/ecological-footprint-diagram.png');
+  assert.strictEqual(D.IMAGE.src, 'assets/ecological-footprint-diagram.webp');
+  assert.strictEqual(D.IMAGE.fallbackSrc, 'assets/ecological-footprint-diagram.png');
   assert.deepStrictEqual([D.IMAGE.width, D.IMAGE.height], [1536, 1024]);
   EXPECTED.forEach(([name]) => { assert.ok(D.IMAGE.alt.includes(name), '替代文本应列出：' + name); });
 });
@@ -46,12 +48,19 @@ test('生态足迹示意图：六类释义保持概念性，结果边界明确�
   assert.ok(!/[0-9０-９%％]/.test(D.SCALE_NOTE) && D.SCALE_NOTE.includes('不按比例') && D.SCALE_NOTE.includes('按数值比例'), '图解应同时写明哪些按比例、哪些不按比例');
 });
 
-test('生态足迹示意图：原图为冻结版本 1536×1024，各类高亮框都落在图内且互不重叠', () => {
-  const buf = fs.readFileSync(path.join(ROOT, D.IMAGE.src));
+test('生态足迹示意图：原图与 WebP 展示图均为冻结版本 1536×1024，各类高亮框都落在图内且互不重叠', () => {
+  const buf = fs.readFileSync(path.join(ROOT, D.IMAGE.fallbackSrc));
   assert.strictEqual(crypto.createHash('sha256').update(buf).digest('hex'), FROZEN_SHA256, '示意图必须是已验收的冻结版本');
   assert.strictEqual(buf.toString('ascii', 12, 16), 'IHDR');
   assert.deepStrictEqual([buf.readUInt32BE(16), buf.readUInt32BE(20)], [D.IMAGE.width, D.IMAGE.height]);
   assert.deepStrictEqual([D.IMAGE.width, D.IMAGE.height], [1536, 1024]);
+  const webp = fs.readFileSync(path.join(ROOT, D.IMAGE.src));
+  assert.strictEqual(crypto.createHash('sha256').update(webp).digest('hex'), WEBP_SHA256, 'WebP 展示图必须是已验收的转换版本');
+  assert.strictEqual(webp.toString('ascii', 0, 4), 'RIFF');
+  assert.strictEqual(webp.toString('ascii', 8, 12), 'WEBP');
+  assert.strictEqual(webp.toString('ascii', 12, 16), 'VP8 ');
+  assert.deepStrictEqual([webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff], [D.IMAGE.width, D.IMAGE.height]);
+  assert.ok(webp.length * 5 < buf.length, 'WebP 展示图应显著小于冻结原图');
   const boxes = D.ITEMS.map((it) => it.box);
   boxes.forEach(([l, t, w, h], i) => { assert.ok(l >= 0 && t >= 0 && w > 0 && h > 0 && l + w <= 100 && t + h <= 100, '高亮框越界：' + D.ITEMS[i].name); });
   const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];

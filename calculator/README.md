@@ -203,7 +203,7 @@ node tools/audit_cases.js --check
 
 ## 课堂示意图与动画
 
-`assets/ecological-footprint-diagram.png` 是冻结的六类地类示意图。结果页在浏览器中把当前计算结果直接绘入同一张 SVG，动画播放时再把数据叠加到示意图画面内；不依赖静态 WebP 或 Pillow，也没有单独的重建脚本。
+`assets/ecological-footprint-diagram.png` 是冻结的六类地类示意图。页面优先加载同尺寸的 `assets/ecological-footprint-diagram.webp`（约 174 KB），WebP 不可用或加载失败时回退到 1.79 MB 的冻结 PNG；结果页在浏览器中把当前计算结果直接绘入同一张 SVG，动画播放时再把数据叠加到示意图画面内。两份图片都随仓库本地提供，不依赖外部图床、代理或 Pillow，也没有单独的重建脚本。
 
 ## 自动测试
 
