@@ -409,7 +409,7 @@ async function main() {
 
     // 8. 经济页：长汀案例、探究器滑杆与结论块
     await go('economy'); await sleep(300);
-    const ec0 = await evaluate(`(() => { const v = document.querySelector('#tab-economy [data-edition-view=detailed]'); return { text: v.innerText, chapters: [...v.querySelectorAll('.econ-chapter-title')].map((n) => n.textContent.trim()), caseCell: v.querySelector('.econ-matrix .is-case').textContent, cells: v.querySelectorAll('.econ-matrix td').length, topCards: [...v.querySelector('.econ-chapter').querySelectorAll('.card-head h3')].map((n) => n.textContent.trim()), ranges: [...v.querySelectorAll('input[type=range]')].filter((x) => x.offsetParent !== null).length, dense: v.querySelectorAll('.econ-bar-val.is-dense').length, svg: v.querySelectorAll('svg').length, highlightFull: (() => { const h = v.querySelector('.econ-highlight-card').getBoundingClientRect(); return h.width >= v.getBoundingClientRect().width - 24; })() }; })()`);
+    const ec0 = await evaluate(`(() => { const v = document.querySelector('#tab-economy [data-edition-view=detailed]'); return { text: v.innerText, chapters: [...v.querySelectorAll('.econ-chapter-title')].map((n) => n.textContent.trim()), caseCell: v.querySelector('.econ-matrix .is-case').textContent, cells: v.querySelectorAll('.econ-matrix td').length, topCards: [...v.querySelector('.econ-chapter').querySelectorAll('.card-head h3')].map((n) => n.textContent.trim()), ranges: [...v.querySelectorAll('input[type=range]')].filter((x) => x.offsetParent !== null).length, svg: v.querySelectorAll('svg').length, highlightFull: (() => { const h = v.querySelector('.econ-highlight-card').getBoundingClientRect(); return h.width >= v.getBoundingClientRect().width - 24; })() }; })()`);
     assert.ok(['万元 GDP 生态足迹主要影响因素探究', '生态盈亏 × 生态效率', '长汀“过去 vs. 现在”方式与效率对比'].every((s) => ec0.text.includes(s)));
     assert.deepStrictEqual(ec0.chapters, ['生态承载力有限，2000—2005 年生态足迹上升', '生态足迹从哪里来？', '哪些因素影响万元 GDP 生态足迹？', '长汀怎么做，2025 年取得了什么成果？'], '承载力 → 构成 → 影响因素 → 措施成果');
     assert.deepStrictEqual(ec0.topCards, ['生态盈亏 × 生态效率']);
@@ -417,7 +417,7 @@ async function main() {
     assert.ok(!ec0.text.includes('生态足迹提高不可避免') && ec0.text.includes('劳动力向二、三产业转移'));
     assert.ok(!ec0.text.includes('仅凭足迹表不能判定') && !ec0.text.includes('肉蛋吃得更多'));
     assert.ok(ec0.text.includes('人均 GDP · 当年价'));
-    assert.ok(ec0.text.includes('推断：') && ec0.text.includes('生态赤字过大')); assert.strictEqual(ec0.ranges, 5); assert.ok(ec0.svg > 0);
+    assert.ok(ec0.text.includes('推断：模拟中，足迹占比最高的产业从一产（57.3%）变为二产（59.1%）。') && ec0.text.includes('生态赤字过大')); assert.strictEqual(ec0.ranges, 5); assert.ok(ec0.svg > 0);
     const presentations = await evaluate(`Array.from(document.querySelectorAll("#tab-economy .econ-page"), (v) => ({
       edition: v.dataset.editionView,
       goal: v.querySelector('.econ-goal').textContent,
@@ -427,6 +427,8 @@ async function main() {
       results: v.querySelectorAll('.econ-result').length,
       tags: v.querySelectorAll(".econ-period-head .econ-tag").length,
       rows: Array.from(v.querySelectorAll(".econ-pastnow-card tbody tr"), (r) => r.textContent),
+      sectorIntro: Array.from(v.querySelector('.econ-chapter[aria-label="生态足迹从哪里来？"] .econ-sector-intro').querySelectorAll("strong"), (n) => n.textContent.trim()),
+      sectorPies: Array.from(v.querySelectorAll(".econ-sector-card .econ-pie-svg, .econ-sector-pair .econ-pie-svg"), (n) => n.getAttribute("aria-label")),
       text: v.textContent
     }))`);
     assert.strictEqual(presentations.length, 2);
@@ -434,10 +436,13 @@ async function main() {
       assert.strictEqual(view.tags, 0);
       const detailed = view.edition === 'detailed';
       assert.ok(view.goal.includes('如何保护生态环境的同时保障经济的发展？') && view.goal.includes('人口、资源、环境与发展的平衡'));
-      assert.deepStrictEqual(view.chapters, detailed ? ec0.chapters : ec0.chapters.slice(1), '两版使用同一条叙事（简略版省去空章）');
+      assert.deepStrictEqual(view.chapters, detailed ? ec0.chapters : ec0.chapters.slice(1), '两版章节符合详细版四章与简略版省去承载力空章后的三章');
       assert.deepStrictEqual([view.parts.length, view.measures, view.results], [6, 4, 4]);
       assert.ok(view.text.includes('万元 GDP 生态足迹主要影响因素探究'));
-      assert.ok(['37.0%', '57.3%', '推断：', '农、林、牧、渔业提供食物和原料', '而能源占比较低，所以产业转型也是不可缺少的。', '13.5万亩', '101.2亿元', '改进措施（2000—2025 年）', '改进成果（2025 年）', '如今，长汀的山更绿了，水土流失更少了，林下经济和生态旅游也发展起来了。', '这二十多年，长汀一边封山育林、治理水土，一边发展林下经济与生态文旅，把生态修复和产业发展结合起来。'].every((s) => view.text.includes(s)));
+      assert.deepStrictEqual(view.sectorIntro, ['第一产业', '第二产业', '第三产业'], '两版都恢复三次产业说明');
+      assert.deepStrictEqual(view.sectorPies, detailed ? ['第一产业 37.0%，第二产业 27.4%，第三产业 35.6%', '第一产业 11.7%，第二产业 39.4%，第三产业 48.9%', '第一产业 57.3%，第二产业 31.4%，第三产业 11.4%', '第一产业 20.4%，第二产业 59.1%，第三产业 20.5%'] : ['第一产业 37.0%，第二产业 27.4%，第三产业 35.6%', '第一产业 57.3%，第二产业 31.4%，第三产业 11.4%'], '三产 GDP 占比与教学模拟足迹占比按正确年份和口径展示');
+      assert.ok((detailed ? view.text.includes('推断：模拟中，足迹占比最高的产业从一产（57.3%）变为二产（59.1%）。') : view.text.includes('推断：第一产业占足迹的 57.3%，第二产业占 31.4%，第三产业只占 11.4%。')), '足迹占比必须明确标为推断/模拟');
+      assert.ok(['37.0%', '57.3%', '农、林、牧、渔业提供食物和原料', '而能源占比较低，所以产业转型也是不可缺少的。', '13.5万亩', '101.2亿元', '改进措施（2000—2025 年）', '改进成果（2025 年）', '如今，长汀的山更绿了，水土流失更少了，林下经济和生态旅游也发展起来了。', '这二十多年，长汀一边封山育林、治理水土，一边发展林下经济与生态文旅，把生态修复和产业发展结合起来。'].every((s) => view.text.includes(s)));
       for (const removed of ['2000—2005 年 · 长汀足迹与承载力', '提高生态承载力，同时发展经济', '什么是万元 GDP 生态足迹？', '未来的发展计划（2027—2030 年）', '生态承载力：这片土地能供给多少？', '2001—2005 年增长了多少？', '万元 GDP 足迹下降，赤字为什么还在扩大？', '平衡发展要同时做两件事', '各因素单独提高 20 个单位的降幅', '基准与模拟结果', '四项一起做，模拟中的 2003 年赤字会转为盈余']) {
         assert.ok(!view.text.includes(removed), '经济页应移除：' + removed);
       }
@@ -494,7 +499,7 @@ async function main() {
     const ecChange = await evaluate(`(() => { const v = document.querySelector('#tab-economy [data-edition-view=detailed]'), before = v.querySelector('.econ-sim-results').innerText; const i = [...v.querySelectorAll('input[type=range]')].find((x) => x.getAttribute('aria-label') === '产业结构升级'); i.value = '20'; i.dispatchEvent(new Event('input', { bubbles: true })); const after = v.querySelector('.econ-sim-results').innerText; return { changed: before !== after, after, badge: i.closest('label').innerText }; })()`);
     assert.ok(ecChange.changed && ecChange.after.includes('20') && ecChange.badge.includes('+20'));
     await evaluate(`(() => { const v = document.querySelector('#tab-economy [data-edition-view=detailed]'); [...v.querySelectorAll('button')].find((x) => x.textContent.trim() === '恢复基准').click(); return true; })()`); await sleep(100);
-    pass('经济页：六段叙事、四象限定位、探究器 5 个滑杆与盈亏联动、结论块与密集柱图错层', { chapters: ec0.chapters, topCards: ec0.topCards, ranges: ec0.ranges, dense: ec0.dense });
+    pass('经济页：详细版四章与简略版三章、三次产业占比及模拟标识、四象限定位、探究器 5 个滑杆与盈亏联动', { chapters: ec0.chapters, topCards: ec0.topCards, ranges: ec0.ranges });
 
     // 9. 移动端 390px：简略版四页与详细版七页均无横向溢出
     await viewport(390, 844, true); const mobileAll = {};

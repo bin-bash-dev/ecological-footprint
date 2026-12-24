@@ -198,24 +198,24 @@
       ]);
     }
 
-    /** 三次产业：GDP 占比与足迹构成并排（2003 年） */
+    /** 三次产业：GDP 占比为统计值，足迹占比为教学强度设定下的情景推断 */
     function sectorCards() {
       const rows = E.getSectorComparison('changting2003');
       const [primary, secondary, tertiary] = rows;
       const pie = (metric, label) => svgPieChart(rows.map((s) => ({ label: s.label, value: s[metric] })), label, '2003');
       return el('div', { class: 'econ-two-col' }, [
-        U.card({ title: '产业结构：三个产业的 GDP 占比', icon: 'compass', class: 'econ-card' }, [
+        U.card({ title: '产业结构：三个产业的 GDP 占比', icon: 'compass', class: 'econ-card econ-sector-card' }, [
           pie('share', 'GDP'),
           takeaway(`三个产业比重接近，第一产业最高，占 ${pct(primary.share, 1)}。`)
         ]),
-        U.card({ title: '生态足迹构成：三个产业各占多少', icon: 'layers', class: 'econ-card' }, [
+        U.card({ title: '生态足迹构成：三个产业各占多少', icon: 'layers', class: 'econ-card econ-sector-card' }, [
           pie('footprintShare', '生态足迹'),
           takeaway(`推断：第一产业占足迹的 ${pct(primary.footprintShare, 1)}，第二产业占 ${pct(secondary.footprintShare, 1)}，第三产业只占 ${pct(tertiary.footprintShare, 1)}。`)
         ])
       ]);
     }
 
-    /** 详细版：同一组占比的 2003 与 2025 对照 */
+    /** 详细版：同一组占比的 2003 与 2025 对照；GDP 为统计值，足迹为教学模拟推断 */
     function structurePieSection() {
       const past = E.getSectorComparison('changting2003');
       const now = E.getSectorComparison('modern2025');
