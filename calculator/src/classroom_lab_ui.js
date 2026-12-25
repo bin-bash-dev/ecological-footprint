@@ -240,6 +240,7 @@
     }
     function dietResults() {
       const outcome = verdict(result.diets, input.prediction), sides = plotSides(result.diets);
+      const roundedSides = sides.map((row) => row.map((side) => Number(side.toFixed(2)))), maxSide = Math.max(0, ...roundedSides.map((row) => Math.max(0, ...row))), plotAspectRatio = maxSide > 0 ? 100 / maxSide : 1;
       const largest = outcome ? outcome.top.annualGha : 0;
       return [
         outcome ? el('section', { class: 'clab-verdict' + (outcome.correct ? ' is-correct' : ''), tabindex: '-1', 'data-role': 'classroom-lab-verdict' }, [
@@ -258,7 +259,7 @@
         el('section', { class: 'card clab-result', 'data-role': 'classroom-lab-diet-land' }, [
           cardHead('每人一年食物需要的土地与水域', 'land'),
           el('ul', { class: 'clab-plots' }, result.diets.map((diet, dietIndex) => el('li', { 'data-diet': diet.id }, [
-            el('div', { class: 'clab-plot', 'aria-hidden': 'true' }, diet.landAreas.map((area, areaIndex) => el('span', { class: LAND_CLASS[area.land] || 'c-scaled', style: `width:${sides[dietIndex][areaIndex].toFixed(2)}%` }))),
+            el('div', { class: 'clab-plot', 'aria-hidden': 'true', style: `aspect-ratio:${plotAspectRatio.toFixed(6)}` }, diet.landAreas.map((area, areaIndex) => el('span', { class: LAND_CLASS[area.land] || 'c-scaled', style: `width:${roundedSides[dietIndex][areaIndex].toFixed(2)}%` }))),
             el('strong', { text: diet.label }),
             el('ul', { class: 'clab-land-list' }, diet.landAreas.map((area) => el('li', null, [el('span', { class: 'dot ' + (LAND_CLASS[area.land] || 'c-scaled') }), el('span', { text: area.label }), el('strong', { text: areaText(area) }), el('small', { class: 'clab-football', text: footballText(area) })])))
           ]))),

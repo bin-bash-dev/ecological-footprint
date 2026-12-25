@@ -70,7 +70,7 @@
       document.getElementById('brand-mark').appendChild(icon('leaf')); document.getElementById('app-version').textContent = appVersion;
       const nav = document.getElementById('app-nav'), bar = document.getElementById('toolbar');
       TABS.forEach((tab) => { tabButtons[tab.id] = nav.appendChild(el('button', { type: 'button', class: 'nav-tab', role: 'tab', id: 'tab-btn-' + tab.id, 'aria-controls': 'tab-' + tab.id, 'aria-selected': 'false', tabindex: '-1', 'data-tab': tab.id, onclick: () => go(tab.id), onkeydown: (event) => { const list = visibleTabs(), index = list.findIndex((item) => item.id === tab.id), next = event.key === 'ArrowRight' ? (index + 1) % list.length : event.key === 'ArrowLeft' ? (index - 1 + list.length) % list.length : event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : null; if (next !== null) { event.preventDefault(); go(list[next].id); tabButtons[list[next].id].focus(); } } }, [icon(tab.icon), el('span', { text: tab.label })])); });
-      const FONT_PRESETS = [50, 75, 100, 150, 200], FONT_DEF = 150;
+      const FONT_PRESETS = [50, 75, 100, 150, 200], FONT_DEF = 100;
       const snapFont = (v) => { const n = Number(v); return Number.isFinite(n) ? FONT_PRESETS.reduce((best, p) => (Math.abs(p - n) < Math.abs(best - n) ? p : best)) : FONT_DEF; };
       const fontSelect = el('select', { id: 'font-scale-select', class: 'input select font-scale-select' }, FONT_PRESETS.map((p) => el('option', { value: String(p), text: p + '%' })));
       const applyFontScale = (v, persist) => {

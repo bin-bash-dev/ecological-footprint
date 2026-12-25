@@ -143,7 +143,7 @@ async function main() {
     const nav = await evaluate(`({ panels: document.querySelectorAll('[role=tabpanel]').length, appVersion: document.getElementById('app-version').textContent, paramsVersion: document.getElementById('app-version').textContent, versionUnified: !document.getElementById('version2'), footer: document.querySelector('.app-footer').innerText, toolbar: document.getElementById('toolbar').innerText, toolbarButtons: document.querySelectorAll('#toolbar button').length, theme: !!document.getElementById('btn-theme'), fontScale: [...document.querySelectorAll('[data-role=font-scale] select option')].map((o) => o.textContent.trim()).join() === '50%,75%,100%,150%,200%' && !document.querySelector('[data-role=font-scale] input, [data-role=font-scale] button'), removed: ['btn-projection', 'btn-export', 'btn-print', 'data-menu', 'btn-clear-data'].filter((id) => document.getElementById(id)) })`);
     assert.ok(nav.footer.includes('作者：bin-bash-dev') && nav.footer.includes('github.com/bin-bash-dev/ecological-footprint'));
     assert.strictEqual(nav.panels, 7); assert.strictEqual(nav.appVersion, APP_VERSION); assert.strictEqual(nav.paramsVersion, PARAMS_VERSION); assert.ok(nav.versionUnified);
-    assert.ok(['字号', '150%', '跟随系统', '详细版', '简略版'].every((s) => nav.toolbar.includes(s)), '顶栏有字号、主题与版本切换：' + nav.toolbar);
+    assert.ok(['字号', '100%', '跟随系统', '详细版', '简略版'].every((s) => nav.toolbar.includes(s)), '顶栏有字号、主题与版本切换：' + nav.toolbar);
     assert.strictEqual(nav.toolbarButtons, 3); assert.ok(nav.theme && nav.fontScale); assert.deepStrictEqual(nav.removed, []);
     const simpleNav = await navInfo();
     assert.deepStrictEqual(simpleNav, { tabs: ['课堂', '个人', '区域', '经济'], selected: 'tab-btn-classroom', hash: '#/classroom', edition: 'simple', chosen: '简略版' }, '默认简略版显示课堂、个人、区域、经济');
@@ -160,7 +160,25 @@ async function main() {
     assert.deepStrictEqual([deepLink.selected, deepLink.edition, deepLink.chosen, deepLink.tabs.length], ['tab-btn-cases', 'detailed', '详细版', 7], '直接打开详细版页面自动切到详细版');
     await load('#/classroom'); assert.strictEqual((await navInfo()).edition, 'detailed');
     await evaluate(`__efTest.edition('简略版')`); await sleep(200); await load('#/classroom');
-    pass('外壳：简略版四栏 / 详细版七页、方向键与 hash 路由、字号主题版本控件', { simple: simpleNav.tabs, detailed: detailedNav.tabs, deepLink: deepLink.selected });
+    const legacyScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Object.hasOwn; window.__legacyHasOwnMissing = typeof Object.hasOwn === "undefined";' });
+    const errorsBeforeLegacy = errors.length;
+    let legacyWebView;
+    try {
+      await load('#/classroom', { clear: true });
+      const classroomMounted = await evaluate(`document.getElementById('tab-classroom').children.length > 0`);
+      const primaryStyle = await evaluate(`(() => { const b = [...document.querySelectorAll('#tab-classroom .btn-primary')].find((node) => node.offsetParent !== null); if (!b) return null; const s = getComputedStyle(b); return { text: b.textContent.trim(), color: s.color, backgroundColor: s.backgroundColor, backgroundImage: s.backgroundImage }; })()`);
+      await go('regional');
+      const regionalMounted = await evaluate(`location.hash === '#/regional' && document.getElementById('tab-regional').children.length > 0`);
+      legacyWebView = await evaluate(`({ missingBeforeScripts: window.__legacyHasOwnMissing === true, hasOwnType: typeof Object.hasOwn, own: Object.hasOwn({ a: 1 }, 'a'), inherited: Object.hasOwn(Object.create({ a: 1 }), 'a') })`);
+      legacyWebView.classroomMounted = classroomMounted; legacyWebView.regionalMounted = regionalMounted; legacyWebView.primaryStyle = primaryStyle;
+    } finally {
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: legacyScript.identifier });
+    }
+    assert.deepStrictEqual([legacyWebView.missingBeforeScripts, legacyWebView.hasOwnType, legacyWebView.own, legacyWebView.inherited], [true, 'function', true, false], 'Object.hasOwn 缺失时应在业务脚本前补齐');
+    assert.ok(legacyWebView.classroomMounted && legacyWebView.regionalMounted, '模拟 Chromium 92 缺少 Object.hasOwn 时课堂与区域主内容均挂载');
+    assert.ok(legacyWebView.primaryStyle && ((legacyWebView.primaryStyle.backgroundColor !== 'rgba(0, 0, 0, 0)' && legacyWebView.primaryStyle.backgroundColor !== 'transparent' && legacyWebView.primaryStyle.backgroundColor !== 'rgb(255, 255, 255)') || (legacyWebView.primaryStyle.backgroundImage && legacyWebView.primaryStyle.backgroundImage !== 'none')), '主按钮必须有非白且非透明的可见背景：' + JSON.stringify(legacyWebView.primaryStyle));
+    assert.strictEqual(errors.length, errorsBeforeLegacy, '缺少原生 Object.hasOwn 时不应产生脚本异常或 console.error');
+    pass('外壳：简略版四栏 / 详细版七页、方向键与 hash 路由、字号主题版本控件', { simple: simpleNav.tabs, detailed: detailedNav.tabs, deepLink: deepLink.selected, legacyWebView });
 
     // 2. 主题：三态循环、切换不重建问卷、偏好刷新后恢复
     await load('#/classroom', { clear: true });
@@ -181,19 +199,23 @@ async function main() {
     await load('#/classroom', { clear: true });
     const fontState = `({ chosen: (() => { const sel = document.querySelector('[data-role=font-scale] select'); return sel.options[sel.selectedIndex].textContent.trim(); })(), scale: getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim(), html: getComputedStyle(document.documentElement).fontSize, body: parseFloat(getComputedStyle(document.body).fontSize) })`;
     const pickFont = (label) => evaluate(`(() => { const sel = document.querySelector('[data-role=font-scale] select'); sel.value = String(parseInt('${label}', 10)); sel.dispatchEvent(new Event('change', { bubbles: true })); EF.app.store.flush(); return true; })()`);
+    const fontPair = (state) => [state.chosen, Number(state.scale)];
     const font0 = await evaluate(fontState);
-    assert.deepStrictEqual([font0.chosen, font0.scale], ['150%', '1.50']);
+    assert.deepStrictEqual(fontPair(font0), ['100%', 1]);
     await pickFont('50%'); const fontMin = await evaluate(fontState);
-    assert.deepStrictEqual([fontMin.chosen, fontMin.scale], ['50%', '0.50']); assert.ok(fontMin.body < font0.body);
-    await pickFont('75%'); assert.deepStrictEqual(Object.values(await evaluate(fontState)).slice(0, 2), ['75%', '0.75']);
+    assert.deepStrictEqual(fontPair(fontMin), ['50%', 0.5]); assert.ok(fontMin.body < font0.body);
+    await pickFont('75%'); assert.deepStrictEqual(fontPair(await evaluate(fontState)), ['75%', 0.75]);
     await pickFont('200%');
     const font1 = await evaluate(`({ ...${fontState}, saved: JSON.parse(localStorage.getItem('ef-calculator/v1')).prefs.fontScale })`);
-    assert.strictEqual(font1.scale, '2.00'); assert.strictEqual(font1.chosen, '200%'); assert.strictEqual(font1.saved, 200); assert.ok(font1.body > font0.body); assert.strictEqual(font1.html, font0.html, '根字号保持 100%');
+    assert.strictEqual(Number(font1.scale), 2); assert.strictEqual(font1.chosen, '200%'); assert.strictEqual(font1.saved, 200); assert.ok(font1.body > font0.body); assert.strictEqual(font1.html, font0.html, '根字号保持 100%');
     await load('#/classroom'); assert.strictEqual((await evaluate(fontState)).chosen, '200%');
     await evaluate(`(() => { EF.app.store.flush(); const s = JSON.parse(localStorage.getItem('ef-calculator/v1')); s.prefs.fontScale = 160; localStorage.setItem('ef-calculator/v1', JSON.stringify(s)); return true; })()`);
     await load('#/classroom'); const fontLegacy = await evaluate(fontState);
-    assert.deepStrictEqual([fontLegacy.chosen, fontLegacy.scale], ['150%', '1.50'], '旧存档 160% 归到最近的 150% 档');
-    pass('全局字号：50 / 75 / 100 / 150 / 200 下拉五档、默认 150%、只改 --font-scale、根字号 100%、刷新恢复与旧存档归档', { font0, fontMin, font1, fontLegacy });
+    assert.deepStrictEqual(fontPair(fontLegacy), ['150%', 1.5], '旧存档 160% 归到最近的 150% 档');
+    await evaluate(`(() => { EF.app.store.flush(); const s = JSON.parse(localStorage.getItem('ef-calculator/v1')); s.prefs.fontScale = 'invalid'; localStorage.setItem('ef-calculator/v1', JSON.stringify(s)); return true; })()`);
+    await load('#/classroom'); const fontInvalid = await evaluate(fontState);
+    assert.deepStrictEqual(fontPair(fontInvalid), ['100%', 1], '非法字号存档回退到默认 100%');
+    pass('全局字号：50 / 75 / 100 / 150 / 200 下拉五档、默认 100%、只改 --font-scale、根字号 100%、刷新恢复与旧存档归档', { font0, fontMin, font1, fontLegacy, fontInvalid });
 
     // 4. 简略课堂：等能量饮食预测 → 独立用电 → 综合比较与教师自定义能量
     await load('#/classroom', { clear: true });
@@ -216,6 +238,8 @@ async function main() {
     assert.deepStrictEqual(spReport.diets, ['balanced', 'rice', 'pork']); assert.deepStrictEqual(spReport.values, spReport.expected); assert.ok(spReport.land); assert.match(spReport.verdict, /预测正确.*猪肉供能/);
     assert.strictEqual(spReport.football.length, spReport.areaCount); assert.ok(spReport.football.every((text) => text.includes('足球场')));
     assert.ok(spReport.landText.includes('渔场/内陆水域') && spReport.landText.includes('7140 平方米/个') && spReport.landText.includes('105 m×68 m'));
+    const plotLabelSpread = await evaluate(`(() => { const tops = [...document.querySelectorAll('#tab-classroom [data-edition-view=simple] .clab-plots > li > strong')].filter((n) => n.offsetParent !== null).map((n) => n.getBoundingClientRect().top); return tops.length > 1 ? Math.max(...tops) - Math.min(...tops) : 0; })()`);
+    assert.ok(plotLabelSpread < 1, '三个情景地块图的标签应横向对齐（包括不支持 subgrid 的旧浏览器）：' + plotLabelSpread);
     await sleep(850);
     await shotFull('16-classroom-lab'); await viewport(390, 844, true); await shotFull('18-classroom-lab-mobile'); await viewport(1440, 1000, false);
     await evaluate(`EF.app.store.flush(); true`);
@@ -366,6 +390,9 @@ async function main() {
     assert.deepStrictEqual(sr0.fields, ['city', 'year', 'residents', 'grain', 'vegetables', 'fruit', 'meat', 'fish', 'commute', 'longMode', 'monthlyKWh', 'monthlyWaterM3', 'cleanEnergyPct', 'industrySavePct', 'landRecyclePct', 'ecoRestorePct']);
     assert.deepStrictEqual(sr0.charts, ['footprint-composition', 'supply-demand', 'energy', 'deficit-pie']); assert.strictEqual(sr0.kind, 'simple-regional');
     assert.ok(sr0.text.includes('三明 2020 · 论文原表人均生态足迹构成（约 2.534 gha/人·年）') && sr0.text.indexOf('人均生态足迹构成') < sr0.text.indexOf('居民生活调整'), '城市年份下方应先展示人均生态足迹构成，再进入居民生活调整');
+    const srColorFallbacks = await evaluate(`(() => { const bars = [...document.querySelectorAll('#tab-regional [data-edition-view=simple] .srg-comp-bar')].filter((n) => n.offsetParent !== null).map((n) => getComputedStyle(n).backgroundColor); const probe = document.createElement('span'); probe.style.transition = 'none'; probe.className = 'fd-seg'; document.body.appendChild(probe); const plain = getComputedStyle(probe).backgroundColor; probe.className = 'fd-seg is-done'; const done = getComputedStyle(probe).backgroundColor; probe.remove(); return { bars, plain, done }; })()`);
+    assert.ok(srColorFallbacks.bars.length >= 3 && srColorFallbacks.bars.every((color) => color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent'), '区域构成条形图所有行都必须有非透明颜色：' + JSON.stringify(srColorFallbacks.bars));
+    assert.notStrictEqual(srColorFallbacks.done, srColorFallbacks.plain, '进度条已完成分段颜色必须区别于未完成分段');
     assert.ok(['六类土地供需对照（EF vs BC · 教学情景）', '能源足迹 · 全市分项构成（教学情景）', '生态赤字来源占比（教学情景）', '城市基础转型（政策情景）', '不可直接相减', '不是当地当年实测或历史重建', '生态足迹 EF 构成（不是承载力）', '城市基础 EF', '个人可调 EF'].every((s) => sr0.text.includes(s)));
     assert.ok(sr0.text.includes('不随核算人数或个人、政策参数变化') && /总 EF = 人均 EF 3\.378 gha\/人·年 × 核算人数 2,490,000 人 = 841\.2 万 gha\/年/.test(sr0.text), '论文图须标人均且不随人数变化，结果卡须展示总 EF 与人均 EF、人数的关系');
     const regionSlot = await evaluate(`(() => { const simple = EF.app.store.get('simpleRegional'); EF.app.store.save('regional', { ...simple, year: 2023 }); EF.app.store.flush(); return { year: simple.year }; })()`);
@@ -510,6 +537,9 @@ async function main() {
       if (tab === 'economy') {
         const width = await evaluate(`document.querySelector('#tab-economy [data-edition-view=detailed] .econ-sim-results').getBoundingClientRect().right`);
         assert.ok(width <= 390, '宽表只能在表内滚动，不能撑宽探究器');
+        const legendMin = await evaluate(`(() => { const widths = [...document.querySelectorAll('#tab-economy .econ-period .econ-pie-legend')].filter((n) => n.offsetParent !== null).map((n) => n.getBoundingClientRect().width); return widths.length ? Math.min(...widths) : 0; })()`);
+        assert.ok(legendMin >= 60, '390px 下经济饼图图例不能被压缩成 0 宽（容器查询降级）：' + legendMin);
+        mobileAll.economyDetailedLegendMin = legendMin;
       }
     }
     await evaluate(`__efTest.edition('简略版')`); await sleep(250);

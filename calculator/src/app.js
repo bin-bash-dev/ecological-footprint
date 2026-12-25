@@ -18,13 +18,13 @@
     if (!saved.classroomLab || !Object.keys(saved.classroomLab).length) { saved.classroomLab = legacyLab; store.save('classroomLab', saved.classroomLab); }
     saved.simplePersonal = {}; store.save('simplePersonal', {});
   }
-  const prefs = ST.mergeKnown({ theme: 'auto', edition: 'simple', tab: 'classroom', fontScale: 150, caseId: 'sanming2020', caseYears: { fujian2006_2010: 2010, changting2000_2005: 2003 }, regionalScale: 'city', period: 'year', personalObserved: false, regionalObserved: false }, saved.prefs);
+  const prefs = ST.mergeKnown({ theme: 'auto', edition: 'simple', tab: 'classroom', fontScale: 100, caseId: 'sanming2020', caseYears: { fujian2006_2010: 2010, changting2000_2005: 2003 }, regionalScale: 'city', period: 'year', personalObserved: false, regionalObserved: false }, saved.prefs);
   prefs.theme = oneOf(prefs.theme, ['auto', 'light', 'dark'], 'auto');
   prefs.edition = oneOf(prefs.edition, ['simple', 'detailed'], 'simple');
   prefs.tab = oneOf(prefs.tab, ['classroom', 'personal', 'regional', 'economy', 'cases', 'params', 'about'], 'classroom');
   prefs.regionalScale = oneOf(prefs.regionalScale, ['person', 'city', 'country'], 'city');
   prefs.period = oneOf(prefs.period, ['year', 'day'], 'year');
-  prefs.fontScale = Number.isFinite(Number(prefs.fontScale)) ? [50, 75, 100, 150, 200].reduce((best, v) => (Math.abs(v - prefs.fontScale) < Math.abs(best - prefs.fontScale) ? v : best)) : 150;
+  prefs.fontScale = Number.isFinite(Number(prefs.fontScale)) ? [50, 75, 100, 150, 200].reduce((best, v) => (Math.abs(v - prefs.fontScale) < Math.abs(best - prefs.fontScale) ? v : best)) : 100;
   const savePrefs = () => store.save('prefs', prefs);
   const resultCenter = EF.resultCenter.createResultCenter();
   const exporter = EF.exportService;
