@@ -20,7 +20,7 @@ const input = (extra = {}) => ({ householdSize: 3, quick: { electricity: 1, good
 
 test('核心 facade 保持旧接口，课堂不再读取个人私有模型', () => {
   assert.strictEqual(Version.APP_VERSION, require('../package.json').version);
-  assert.strictEqual(Version.VERSION, '1.0.0'); assert.strictEqual(P.VERSION, Version.VERSION);
+  assert.strictEqual(Version.VERSION, '1.1.0'); assert.strictEqual(P.VERSION, Version.VERSION);
   assert.strictEqual(C._classroomModel, undefined);
   assert.strictEqual(typeof C.personalInventory, 'function');
   assert.strictEqual(typeof C.personalFootprint, 'function');
