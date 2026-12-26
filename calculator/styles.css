@@ -430,9 +430,9 @@ button.sp-advice-action:focus-visible { outline: none; box-shadow: var(--focus-r
 .clab-option[aria-pressed="true"] > strong::before { content: "✓ "; color: var(--brand-strong); }
 .clab-option:focus-visible, .clab-step:focus-visible, .clab-period button:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--r-md); }
 .clab-tag { display: inline-block; margin-left: .5em; padding: 0 .5em; font-size: var(--fs-2xs); font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: var(--r-pill); }
-.clab-reveal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); } .clab-reveal p { font-size: var(--fs-sm); color: var(--ink-2); }
-.clab-verdict { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-5); background: var(--amber-soft); border-radius: var(--r-lg); scroll-margin-top: calc(var(--header-h) + var(--sp-8)); border: 1px solid var(--line-strong); }
-.clab-verdict.is-correct { background: var(--brand-soft); } .clab-verdict-main { font-size: var(--fs-xl); font-weight: 800; line-height: 1.35; }
+.clab-result { scroll-margin: calc(var(--header-h) + var(--sp-8)) 0 var(--sp-5); }
+.clab-result li[aria-current] > strong, .clab-result li[aria-current] > .clab-bar-name > strong { color: var(--brand-ink); }
+.clab-result li[aria-current] > strong::before, .clab-result li[aria-current] > .clab-bar-name > strong::before { content: "✓ "; color: var(--brand-strong); }
 .clab-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-4); } .card .clab-card-head h4 { margin: 0; font-size: var(--fs-lg); }
 .clab-measure { display: inline-flex; flex-wrap: wrap; gap: 0 .5em; padding-left: .6em; font-size: var(--fs-xs); color: var(--ink-2); border-left: .3em solid var(--measure); }
 .clab-measure[data-measure="gha"] { --measure: var(--blue); } .clab-measure[data-measure="land"] { --measure: var(--land-crop); } .clab-measure[data-measure="forest"] { --measure: var(--land-forest); }
@@ -738,8 +738,6 @@ button.sp-advice-action:focus-visible { outline: none; box-shadow: var(--focus-r
   button.sp-advice-action:focus-visible { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--tone) 55%, transparent); }
   .sp-advice-badge { border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); }
   .clab-reference { border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); }
-  .clab-verdict { border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
-  .clab-verdict.is-correct { border-color: color-mix(in srgb, var(--brand) 35%, transparent); }
   .srg-preset-btns .btn { border: 1px solid color-mix(in srgb, var(--blue) 25%, transparent); }
   .srg-sec-footprint { --srg-comp-accent: color-mix(in srgb, var(--c-housing) 60%, var(--red)); }
   .srg-comp-row[data-tone="bio-3"] { --srg-comp-color: color-mix(in srgb, var(--brand) 72%, var(--surface)); }

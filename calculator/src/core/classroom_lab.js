@@ -29,7 +29,8 @@
     { product: 'fish', label: '水产品' },
     { product: 'oil', label: '食用油' }
   ].map(Object.freeze));
-  const DEFAULT_INPUT = Object.freeze({ schema: 3, profileId: 'reference', customEnergyKcal: null, prediction: null, revealed: false, selectedDiet: 'balanced', electricityScale: 1 });
+  const SUPPORTED_SCHEMAS = Object.freeze([2, 3, 4]);
+  const DEFAULT_INPUT = Object.freeze({ schema: 4, profileId: 'reference', customEnergyKcal: null, viewedDiet: null, selectedDiet: 'balanced', electricityScale: 1 });
   const dietIds = new Set(DIETS.map((diet) => diet.id)), profileIds = new Set(PROFILES.map((profile) => profile.id));
 
   function positiveParam(id) {
@@ -43,19 +44,24 @@
     if (!Number.isFinite(number) || number < min || number > max) throw new Error(`${label}应在 ${min}—${max} 之间。`);
     return number;
   }
+  /** schema 2、3 要先预测再揭晓：只有已揭晓的存档才视为看过结果 */
+  function viewedDietOf(raw) {
+    if (raw.schema < 4) return raw.revealed === true ? raw.prediction ?? null : null;
+    return raw.viewedDiet ?? null;
+  }
   function normalizeInput(raw = {}) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || (raw.schema !== 2 && raw.schema !== 3)) return { ...DEFAULT_INPUT };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !SUPPORTED_SCHEMAS.includes(raw.schema)) return { ...DEFAULT_INPUT };
     const legacyProfile = raw.profileId === null || raw.profileId === undefined || raw.profileId === 'male' || raw.profileId === 'female';
     const profileId = legacyProfile ? 'reference' : raw.profileId;
     if (!profileIds.has(profileId)) throw new Error('未知的高中生参考情景。');
-    const prediction = raw.prediction === null || raw.prediction === undefined ? null : raw.prediction;
-    if (prediction !== null && !dietIds.has(prediction)) throw new Error('未知的饮食预测选项。');
+    const viewedDiet = viewedDietOf(raw);
+    if (viewedDiet !== null && !dietIds.has(viewedDiet)) throw new Error('未知的饮食选项。');
     const selectedDiet = raw.selectedDiet === undefined ? 'balanced' : raw.selectedDiet;
     if (!dietIds.has(selectedDiet)) throw new Error('未知的综合比较饮食。');
     return {
-      schema: 3, profileId,
+      schema: DEFAULT_INPUT.schema, profileId,
       customEnergyKcal: boundedNumber(raw.customEnergyKcal, null, 500, 5000, '自定义每日能量'),
-      prediction, revealed: raw.revealed === true && prediction !== null, selectedDiet,
+      viewedDiet, selectedDiet,
       electricityScale: boundedNumber(raw.electricityScale, 1, 0.1, 4, '人均用电倍数')
     };
   }
@@ -188,5 +194,5 @@
     };
   }
 
-  return { DAYS_PER_YEAR, FOOTBALL_FIELD_M2, OPTS, ELECTRICITY_BASE_KWH, POWER_SCALES, PROFILES, DIETS, DEFAULT_INPUT, normalizeInput, electricityExperiment, calculate };
+  return { DAYS_PER_YEAR, FOOTBALL_FIELD_M2, OPTS, ELECTRICITY_BASE_KWH, POWER_SCALES, PROFILES, DIETS, SUPPORTED_SCHEMAS, DEFAULT_INPUT, normalizeInput, electricityExperiment, calculate };
 }));

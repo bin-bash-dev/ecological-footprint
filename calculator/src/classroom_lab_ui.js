@@ -1,4 +1,4 @@
-/* 生态足迹计算器 · 简略版课堂界面（classroom_lab_ui.js）：高中课堂探究（饮食预测与揭晓 → 人均用电 → 合起来看）；数值全部来自 EF.core.classroomLab */
+/* 生态足迹计算器 · 简略版课堂界面（classroom_lab_ui.js）：高中课堂探究（点选吃法直接看足迹 → 人均用电 → 合起来看）；数值全部来自 EF.core.classroomLab */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(null, require('./core/classroom_lab.js'));
   else { root.EF = root.EF || {}; root.EF.classroomLabUI = factory(root, null); }
@@ -67,16 +67,23 @@
     let input;
     try { input = Lab.normalizeInput(raw); }
     catch (error) { return { input: Lab.normalizeInput({}), hasSaved: false, notice: `本机保存的课堂探究设置无效（${error.message}），已恢复默认值。` }; }
-    if (raw.schema !== 2 && raw.schema !== Lab.DEFAULT_INPUT.schema) return { input, hasSaved: false, notice: LEGACY_NOTICE };
-    const upgraded = raw.schema !== Lab.DEFAULT_INPUT.schema || raw.profileId !== input.profileId;
-    return { input, hasSaved: true, upgraded, notice: upgraded ? UPGRADE_NOTICE : null };
+    if (!Lab.SUPPORTED_SCHEMAS.includes(raw.schema)) return { input, hasSaved: false, notice: LEGACY_NOTICE };
+    const profileReplaced = raw.schema === 2 || raw.profileId !== input.profileId;
+    return { input, hasSaved: true, upgraded: profileReplaced || raw.schema !== input.schema, notice: profileReplaced ? UPGRADE_NOTICE : null };
   }
-  /** 预测与结果对照：最大、最小情景及两者倍数 */
-  function verdict(diets, predictionId) {
+  /** 足迹最大的情景与参照情景的倍数：点选的就是最大者时与最小者比，否则与点选者比 */
+  function compareDiets(diets, viewedId) {
     const ranked = diets.filter((diet) => isNum(diet.annualGha)).sort((a, b) => b.annualGha - a.annualGha);
     if (!ranked.length) return null;
-    const top = ranked[0], lowest = ranked[ranked.length - 1];
-    return { top, lowest, predicted: diets.find((diet) => diet.id === predictionId) || null, correct: top.id === predictionId, ratio: lowest.annualGha > 0 ? top.annualGha / lowest.annualGha : null };
+    const top = ranked[0], viewed = ranked.find((diet) => diet.id === viewedId);
+    const reference = viewed && viewed !== top ? viewed : ranked[ranked.length - 1];
+    return { top, reference, ratio: reference.annualGha > 0 ? top.annualGha / reference.annualGha : null };
+  }
+  function comparisonText({ energyKcalPerDay, diets }, viewedId) {
+    const comparison = compareDiets(diets, viewedId);
+    if (!comparison) return '';
+    const { top, reference, ratio } = comparison;
+    return `每天同样是 ${num(energyKcalPerDay, 4)} 千卡，${top.label}的足迹最大${isNum(ratio) && reference !== top ? `，是${reference.label}的 ${num(ratio, 2)} 倍` : ''}。`;
   }
   /** 各情景共有的说明只列一次，其余注明所属情景 */
   function dietNotes(diets) {
@@ -97,7 +104,7 @@
     const first = restore(hooks.saved);
     let input = first.input, legacyNotice = first.notice || null;
     let result = null, computeError = null, saveWarned = false;
-    let started = false, step = 'diet', period = 'year', justRevealed = false;
+    let started = false, step = 'diet', period = 'year', firstView = false;
     const notify = (message, options) => (hooks.notify ? hooks.notify(message, options) : U.toast(message, options));
 
     const live = el('p', { class: 'sr-only', 'aria-live': 'polite', 'data-role': 'classroom-lab-live' });
@@ -114,7 +121,7 @@
     ]);
     U.clear(container); container.append(bar, body, teacher, live);
 
-    const revealed = () => !!(input.revealed && result);
+    const viewed = () => !!(input.viewedDiet && result);
     function compute() {
       result = null; computeError = null;
       try { result = Lab.calculate(input); } catch (error) { computeError = error.message; }
@@ -128,7 +135,7 @@
     if (first.upgraded) persist();
     function publish() {
       if (!hooks.onResult) return;
-      if (revealed()) hooks.onResult(result, { ...input }); else hooks.onResult(null, null);
+      if (viewed()) hooks.onResult(result, { ...input }); else hooks.onResult(null, null);
     }
     function update(changes, message) {
       input = Lab.normalizeInput({ ...input, ...changes });
@@ -144,20 +151,15 @@
       const target = body.querySelector(selector);
       if (!target) return;
       target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'nearest', behavior: U.reducedMotion() ? 'auto' : 'smooth' });
+      bringIntoView(target);
     }
-    function reveal() {
-      justRevealed = true;
-      update({ revealed: true });
-      justRevealed = false;
-      if (!revealed()) return;
-      const outcome = verdict(result.diets, input.prediction);
-      if (outcome) live.textContent = verdictText(outcome);
-      focusOn('[data-role="classroom-lab-verdict"]');
-    }
-    function predictAgain() {
-      update({ prediction: null, revealed: false }, '已收起结果，请重新预测。');
-      focusOn('[data-field="prediction"] button');
+    const bringIntoView = (target) => target.scrollIntoView({ block: 'nearest', behavior: U.reducedMotion() ? 'auto' : 'smooth' });
+    function viewDiet(id) {
+      firstView = !viewed();
+      update({ viewedDiet: id }, result ? comparisonText(result, id) : '');
+      firstView = false;
+      const chart = body.querySelector('[data-role="classroom-lab-diet-gha"]');
+      if (chart) bringIntoView(chart);
     }
     function reset() {
       period = 'year';
@@ -165,7 +167,6 @@
       goTo('diet');
     }
 
-    const verdictText = (outcome) => (outcome.correct ? `预测正确：${outcome.top.label}的足迹最大。` : `${outcome.predicted ? `你预测的是${outcome.predicted.label}，` : ''}实际足迹最大的是${outcome.top.label}。`);
     const hypotheticalTag = (item) => (item.hypothetical && !item.label.includes('假想') ? el('span', { class: 'clab-tag', text: '假想' }) : null);
     const measureTag = (key) => el('span', { class: 'clab-measure', 'data-measure': key }, [el('strong', { text: MEASURES[key].label }), el('span', { text: MEASURES[key].unit })]);
     const cardHead = (title, measure) => el('div', { class: 'clab-card-head' }, [el('h4', { text: title }), measure ? measureTag(measure) : null]);
@@ -207,7 +208,7 @@
       body.appendChild(el('section', { class: 'card clab-intro', 'data-role': 'classroom-lab-intro' }, [
         legacyNotice ? U.notice('info', '', legacyNotice) : null,
         el('h3', { text: '同样的能量，吃法不同，需要的地球一样大吗？' }),
-        el('p', { class: 'clab-lead', text: '先用三个步骤看懂计算，再预测、揭晓，用数据检验一日三餐和生活用电背后的土地与森林。' }),
+        el('p', { class: 'clab-lead', text: '先用三个步骤看懂计算，再点选不同吃法，直接看一日三餐和生活用电背后的土地与森林。' }),
         el('h4', { class: 'clab-method-title', text: '生态足迹怎么算？以食物为例' }),
         el('ol', { class: 'clab-plan', 'data-role': 'classroom-lab-method' }, METHOD_STEPS.map((item) => el('li', null, [el('strong', { text: item.title }), el('span', { text: item.description })]))),
         el('button', { type: 'button', class: 'btn btn-primary clab-start', 'data-role': 'classroom-lab-start', onclick: () => goTo('diet') }, [el('span', { text: resume ? '继续探究' : '开始探究' }), icon('right')])
@@ -222,43 +223,34 @@
       const index = STEPS.findIndex((item) => item.id === step), previous = STEPS[index - 1], next = STEPS[index + 1];
       return el('div', { class: 'clab-footer' }, [
         previous ? U.button({ text: `上一步：${previous.label}`, icon: 'left', kind: 'ghost', onClick: () => goTo(previous.id), attrs: { 'data-role': 'classroom-lab-prev' } }) : null,
-        next ? U.button({ text: `下一步：${next.label}`, iconAfter: 'right', kind: step === 'diet' && !revealed() ? 'ghost' : 'primary', class: 'clab-next', onClick: () => goTo(next.id), attrs: { 'data-role': 'classroom-lab-next' } }) : null
+        next ? U.button({ text: `下一步：${next.label}`, iconAfter: 'right', kind: step === 'diet' && !viewed() ? 'ghost' : 'primary', class: 'clab-next', onClick: () => goTo(next.id), attrs: { 'data-role': 'classroom-lab-next' } }) : null
       ]);
     }
 
     function renderDiet() {
-      if (revealed()) return [el('section', { class: 'card clab-setup' }, [referenceCard()]), ...dietResults()];
-      const missing = [input.prediction ? null : '作出预测'].filter(Boolean), hintId = U.nextId('clab-hint');
       return [el('section', { class: 'card clab-setup' }, [
         referenceCard(),
-        dietOptions('prediction', '三种吃法能量相同，你预测哪种的生态足迹最大？', input.prediction, (id) => update({ prediction: id })),
-        el('div', { class: 'clab-reveal' }, [
-          U.button({ text: '揭晓结果', kind: 'primary', size: 'lg', disabled: missing.length > 0, onClick: reveal, attrs: { 'data-role': 'classroom-lab-reveal', 'data-focus-key': 'reveal', 'aria-describedby': hintId } }),
-          el('p', { id: hintId, text: missing.length ? `还需要：${missing.join('、')}` : '预测已记录，可以揭晓。' })
-        ])
-      ])];
+        dietOptions('viewedDiet', '三种吃法能量相同，点一种，直接看生态足迹', input.viewedDiet, viewDiet)
+      ]), ...(viewed() ? dietResults() : [])];
     }
     function dietResults() {
-      const outcome = verdict(result.diets, input.prediction), sides = plotSides(result.diets);
+      const sides = plotSides(result.diets), comparison = compareDiets(result.diets, input.viewedDiet);
       const roundedSides = sides.map((row) => row.map((side) => Number(side.toFixed(2)))), maxSide = Math.max(0, ...roundedSides.map((row) => Math.max(0, ...row))), plotAspectRatio = maxSide > 0 ? 100 / maxSide : 1;
-      const largest = outcome ? outcome.top.annualGha : 0;
+      const largest = comparison ? comparison.top.annualGha : 0;
+      const dietItem = (diet) => ({ 'data-diet': diet.id, 'aria-current': diet.id === input.viewedDiet ? 'true' : null });
       return [
-        outcome ? el('section', { class: 'clab-verdict' + (outcome.correct ? ' is-correct' : ''), tabindex: '-1', 'data-role': 'classroom-lab-verdict' }, [
-          el('p', { class: 'clab-verdict-main', text: verdictText(outcome) }),
-          el('p', { text: `每天同样是 ${num(result.energyKcalPerDay, 4)} 千卡${isNum(outcome.ratio) ? `，${outcome.top.label}的足迹是${outcome.lowest.label}的 ${num(outcome.ratio, 2)} 倍` : ''}。` }),
-          U.button({ text: '重新预测', icon: 'undo', size: 'sm', onClick: predictAgain, attrs: { 'data-role': 'classroom-lab-predict-again' } })
-        ]) : null,
-        el('section', { class: 'card clab-result' + (justRevealed ? ' is-fresh' : ''), 'data-role': 'classroom-lab-diet-gha' }, [
+        el('section', { class: 'card clab-result' + (firstView ? ' is-fresh' : ''), 'data-role': 'classroom-lab-diet-gha' }, [
           cardHead('照这样吃一年的生态足迹', 'gha'),
-          el('ul', { class: 'clab-bars' }, result.diets.map((diet) => el('li', { 'data-diet': diet.id }, [
+          el('ul', { class: 'clab-bars' }, result.diets.map((diet) => el('li', dietItem(diet), [
             el('div', { class: 'clab-bar-name' }, [el('strong', null, [diet.label, hypotheticalTag(diet)]), el('span', { text: diet.dailyAmountLabel })]),
             el('div', { class: 'clab-bar-track', 'aria-hidden': 'true' }, [el('span', { style: `width:${(largest > 0 && isNum(diet.annualGha) ? diet.annualGha / largest * 100 : 0).toFixed(2)}%` })]),
             el('div', { class: 'clab-value' }, [el('strong', { 'data-metric': 'diet-annual', text: num(diet.annualGha) }), ' gha/人·年'])
-          ])))
+          ]))),
+          el('p', { class: 'clab-conclusion', 'data-role': 'classroom-lab-diet-conclusion', text: comparisonText(result, input.viewedDiet) })
         ]),
         el('section', { class: 'card clab-result', 'data-role': 'classroom-lab-diet-land' }, [
           cardHead('每人一年食物需要的土地与水域', 'land'),
-          el('ul', { class: 'clab-plots' }, result.diets.map((diet, dietIndex) => el('li', { 'data-diet': diet.id }, [
+          el('ul', { class: 'clab-plots' }, result.diets.map((diet, dietIndex) => el('li', dietItem(diet), [
             el('div', { class: 'clab-plot', 'aria-hidden': 'true', style: `aspect-ratio:${plotAspectRatio.toFixed(6)}` }, diet.landAreas.map((area, areaIndex) => el('span', { class: LAND_CLASS[area.land] || 'c-scaled', style: `width:${roundedSides[dietIndex][areaIndex].toFixed(2)}%` }))),
             el('strong', { text: diet.label }),
             el('ul', { class: 'clab-land-list' }, diet.landAreas.map((area) => el('li', null, [el('span', { class: 'dot ' + (LAND_CLASS[area.land] || 'c-scaled') }), el('span', { text: area.label }), el('strong', { text: areaText(area) }), el('small', { class: 'clab-football', text: footballText(area) })])))
@@ -298,10 +290,10 @@
     }
 
     function renderCombined() {
-      if (!revealed()) return [el('section', { class: 'card clab-locked', 'data-role': 'classroom-lab-locked' }, [
-        el('h4', { text: '先完成第 1 步的预测' }),
-        el('p', { text: '揭晓饮食结果后，就能把饮食和用电放在一起比较。' }),
-        U.button({ text: '去做预测', iconAfter: 'right', kind: 'primary', onClick: () => goTo('diet') })
+      if (!viewed()) return [el('section', { class: 'card clab-locked', 'data-role': 'classroom-lab-locked' }, [
+        el('h4', { text: '先在第 1 步点一种吃法' }),
+        el('p', { text: '看过饮食结果后，就能把饮食和用电放在一起比较。' }),
+        U.button({ text: '去选吃法', iconAfter: 'right', kind: 'primary', onClick: () => goTo('diet') })
       ])];
       const { combined, electricity } = result, diet = result.diets.find((item) => item.id === combined.dietId);
       const daily = period === 'day', unit = daily ? 'gha/人·日' : 'gha/人·年';
@@ -369,9 +361,9 @@
       let details;
       try { details = referenceResult(); }
       catch (error) { teacherBody.appendChild(U.notice('bad', '无法读取说明', error.message)); return; }
-      const foodRows = revealed() ? result.diets.flatMap((diet) => diet.foods.map((food) => [diet.label, food.label, num(food.dailyGrams), num(food.energyKcal)])) : [];
+      const foodRows = viewed() ? result.diets.flatMap((diet) => diet.foods.map((food) => [diet.label, food.label, num(food.dailyGrams), num(food.energyKcal)])) : [];
       const params = details.params || [];
-      const notes = revealed() ? dietNotes(result.diets) : [];
+      const notes = viewed() ? dietNotes(result.diets) : [];
       U.append(teacherBody, [
         el('h4', { text: '教学设置' }), teacherEnergySetting(),
         el('h4', { text: '适用边界' }), list([...BOUNDARIES, ...(details.warnings || []), ...notes]),
@@ -406,8 +398,8 @@
     function refresh() { render(); publish(); }
 
     compute(); render(); publish();
-    return { publish, refresh, getState: () => ({ input: { ...input }, started, step, period }), getResult: () => (revealed() ? result : null) };
+    return { publish, refresh, getState: () => ({ input: { ...input }, started, step, period }), getResult: () => (viewed() ? result : null) };
   }
 
-  return { SAVE_KEY, STEPS, METHOD_STEPS, MEASURES, FORMULAS, BOUNDARIES, restore, num, areaText, footballText, verdict, plotSides, mount };
+  return { SAVE_KEY, STEPS, METHOD_STEPS, MEASURES, FORMULAS, BOUNDARIES, restore, num, areaText, footballText, compareDiets, comparisonText, plotSides, mount };
 }));

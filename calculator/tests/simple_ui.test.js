@@ -58,12 +58,12 @@ test('课堂恢复升级旧男女存档，旧三步问卷明确重新开始', ()
   const wrappedLegacy = ClassroomUI.restore({ input: { grain: 1.2, commute: 'bus' } });
   assert.equal(wrappedLegacy.hasSaved, false);
   assert.match(wrappedLegacy.notice, /旧记录不再使用/);
-  const saved = { ...Lab.DEFAULT_INPUT, prediction: 'pork', revealed: true, selectedDiet: 'rice', electricityScale: 1.5 };
-  assert.deepEqual(ClassroomUI.restore(saved).input, saved);
+  const saved = { ...Lab.DEFAULT_INPUT, viewedDiet: 'pork', selectedDiet: 'rice', electricityScale: 1.5 };
+  assert.deepEqual(ClassroomUI.restore(saved), { input: saved, hasSaved: true, upgraded: false, notice: null });
   assert.deepEqual(ClassroomUI.restore({ input: saved }).input, saved, '兼容 { input } 包装');
   const old = { schema: 2, profileId: 'female', prediction: 'pork', revealed: true, selectedDiet: 'rice', electricityScale: 1.5 };
   const upgraded = ClassroomUI.restore(old);
-  assert.deepEqual(upgraded.input, { ...old, schema: 3, profileId: 'reference', customEnergyKcal: null });
+  assert.deepEqual(upgraded.input, saved, '旧存档已揭晓的预测转为已点选的吃法');
   assert.equal(upgraded.hasSaved, true);
   assert.equal(upgraded.upgraded, true);
   assert.match(upgraded.notice, /不区分男女/);
@@ -72,13 +72,16 @@ test('课堂恢复升级旧男女存档，旧三步问卷明确重新开始', ()
   const oldCustom = ClassroomUI.restore({ ...old, customEnergyKcal: 2350 });
   assert.equal(oldCustom.hasSaved, true); assert.equal(oldCustom.upgraded, true);
   assert.equal(oldCustom.input.customEnergyKcal, 2350); assert.equal(Lab.calculate(oldCustom.input).energyKcalPerDay, 2350);
+  const previous = ClassroomUI.restore({ ...old, schema: 3, profileId: 'reference' });
+  assert.deepEqual(previous, { input: saved, hasSaved: true, upgraded: true, notice: null }, '统一参考之后的存档静默升级，不再提示男女情景变更');
+  assert.equal(ClassroomUI.restore({ ...old, revealed: false }).input.viewedDiet, null, '只预测未揭晓的旧存档不直接展开结果');
   const bad = ClassroomUI.restore({ schema: 2, customEnergyKcal: 0 });
   assert.match(bad.notice, /已恢复默认值/);
   assert.deepEqual(bad.input, { ...Lab.DEFAULT_INPUT });
   assert.deepEqual(ClassroomUI.restore(null).input, { ...Lab.DEFAULT_INPUT });
 });
 
-test('课堂数字、面积和预测结论保持可读且来自结果', () => {
+test('课堂数字、面积和对比结论保持可读且来自结果', () => {
   assert.equal(ClassroomUI.num(0.169832), '0.170');
   assert.equal(ClassroomUI.num(529.0082), '529');
   assert.equal(ClassroomUI.areaText({ m2: 20000, mu: 30 }), '30 亩');
@@ -87,12 +90,15 @@ test('课堂数字、面积和预测结论保持可读且来自结果', () => {
   assert.equal(ClassroomUI.footballText({ footballFields: 0.001 }), '<0.01 个足球场');
   assert.equal(ClassroomUI.footballText({ footballFields: 0 }), '0 个足球场');
   assert.equal(ClassroomUI.footballText({ footballFields: -1 }), '—');
-  const result = Lab.calculate({ ...Lab.DEFAULT_INPUT, prediction: 'pork', revealed: true });
-  const outcome = ClassroomUI.verdict(result.diets, 'pork');
-  assert.equal(outcome.top.id, 'pork');
-  assert.equal(outcome.lowest.id, 'rice');
-  assert.equal(outcome.correct, true);
-  assert.ok(outcome.ratio > 1);
+  const result = Lab.calculate({ ...Lab.DEFAULT_INPUT, viewedDiet: 'pork' });
+  for (const [viewedId, referenceId] of [['pork', 'rice'], ['rice', 'rice'], ['balanced', 'balanced']]) {
+    const comparison = ClassroomUI.compareDiets(result.diets, viewedId), annual = (id) => result.diets.find((diet) => diet.id === id).annualGha;
+    assert.deepEqual([comparison.top.id, comparison.reference.id], ['pork', referenceId]);
+    assert.equal(comparison.ratio, annual('pork') / annual(referenceId));
+  }
+  assert.equal(ClassroomUI.comparisonText(result, 'pork'), '每天同样是 2200 千卡，猪肉供能（假想）的足迹最大，是米饭供能（假想）的 6.2 倍。');
+  assert.equal(ClassroomUI.comparisonText(result, 'balanced'), '每天同样是 2200 千卡，猪肉供能（假想）的足迹最大，是均衡搭配的 1.2 倍。');
+  assert.equal(ClassroomUI.comparisonText({ ...result, diets: [] }, 'pork'), '');
   const sides = ClassroomUI.plotSides(result.diets);
   assert.equal(sides.length, 3);
   assert.ok(sides.flat().every((side) => side >= 0 && side <= 92));
@@ -149,6 +155,7 @@ test('课堂界面不再复制旧问卷或核心公式，并保留独立保存�
   assert.ok(classroom.includes("data-role': 'classroom-lab-method'"));
   assert.ok(classroom.includes("data-role': 'classroom-lab-reference'"));
   assert.ok(!classroom.includes("field: 'profile'"), '学生端不再渲染性别选择');
+  assert.ok(!/预测|揭晓/.test(classroom), '学生端点选吃法即出结果，不再要求预测或揭晓');
   for (const text of ['K.scenarios', 'K.calculate', 'fetch(', 'XMLHttpRequest']) assert.ok(!personal.includes(text), '个人简略版不应复制：' + text);
   assert.ok(personal.includes('store.save(SAVE_KEY') && personal.includes("variant: 'compact'"));
   for (const text of ['经济', 'GDP', '空间尺度', '时间尺度', '年平均日', '人口口径', '预置', '录入指引', 'textField', 'fetch(', '0.88', 'regionalFootprint']) assert.ok(!regional.includes(text), '区域简略版不应出现：' + text);

@@ -5,7 +5,7 @@ const Lab = require('../src/core/classroom_lab.js');
 const P = require('../src/params.js');
 
 const near = (actual, expected, tolerance = 1e-8) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected}`);
-const input = (extra = {}) => ({ ...Lab.DEFAULT_INPUT, prediction: 'balanced', revealed: true, ...extra });
+const input = (extra = {}) => ({ ...Lab.DEFAULT_INPUT, viewedDiet: 'balanced', ...extra });
 
 test('高中生统一使用不区分男女的2200千卡教学参考，旧男女存档升级且旧问卷不进入实验', () => {
   assert.deepEqual(Lab.PROFILES.map((profile) => profile.id), ['reference']);
@@ -17,11 +17,13 @@ test('高中生统一使用不区分男女的2200千卡教学参考，旧男女�
   assert.match(P.get('classroom.diet.male.energy_kcal').scope, /不参与当前统一教学参考实验/);
   for (const profileId of [null, undefined, 'male', 'female']) {
     const normalized = Lab.normalizeInput({ schema: 2, profileId, prediction: 'pork', revealed: true });
-    assert.equal(normalized.schema, 3);
+    assert.equal(normalized.schema, 4);
+    assert.equal(normalized.viewedDiet, 'pork');
     assert.equal(normalized.profileId, 'reference');
     assert.equal(Lab.calculate(normalized).energyKcalPerDay, 2200);
   }
-  assert.equal(Lab.normalizeInput({ schema: 3, prediction: 'pork' }).profileId, 'reference');
+  assert.deepEqual(Lab.normalizeInput({ schema: 3, prediction: 'pork' }), { ...Lab.DEFAULT_INPUT }, '未揭晓的旧预测不算看过结果');
+  assert.throws(() => Lab.normalizeInput({ schema: 4, viewedDiet: 'beef' }), /未知的饮食选项/);
   const oldCustom = Lab.normalizeInput({ schema: 2, profileId: 'female', customEnergyKcal: 2350, prediction: 'pork', revealed: true });
   assert.equal(oldCustom.customEnergyKcal, 2350);
   assert.equal(Lab.calculate(oldCustom).energyKcalPerDay, 2350, '旧存档升级不覆盖教师显式自定义能量');
