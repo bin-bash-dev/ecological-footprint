@@ -25,7 +25,8 @@ test('长汀按当地活动量校正全国账户，不叠加当地生产小计�
   assert.deepStrictEqual([lands.forest.ratio, lands.forest.basis], [1, 'national'], '没有当地木材消费时沿用全国人均值');
   near(result.ef.per_capita, 1.0333, 1e-4); near(result.national_reference.per_capita, 1.9223, 1e-4);
   assert.strictEqual(result.national_reference.role, 'reference');
-  assert.ok(result.ef.label.includes('低可信度') && result.balance.label.includes('低可信度'));
+  assert.ok(result.ef.label.includes('估算') && result.balance.label.includes('估算'));
+  assert.ok(!Object.values(result.labels).some((label) => label.includes('低可信度')), '界面估算标签不再使用低可信度措辞');
   assert.ok(result.base.label.includes('当地活动量校正基础') && !result.base.label.includes('全国账户'));
   assert.ok(result.personal.label.includes('按当地校正倍数缩放'));
   assert.ok(result.estimates.some((note) => note.includes('龙岩 2005 年')));

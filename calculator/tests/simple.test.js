@@ -126,6 +126,7 @@ test('简略估算在食物、出行与用电极值组合下保持完整非负�
 
 test('简略区域城市年份先展示刊载人均足迹构成，无刊载分项时返回 null', () => {
   const changting = Simple.publishedFootprint('changting', 2003);
+  assert.equal(changting.kind, 'simple-regional-paper');
   assert.equal(changting.total, 1.318);
   assert.deepEqual(changting.items.map((item) => [item.label, item.value]), [['牧草地', 0.559], ['耕地', 0.403], ['水域', 0.17], ['林地', 0.141], ['化石燃料', 0.044], ['建设用地', 0.003]]);
   assert.equal(changting.items[0].share, 0.559 / 1.318, '占比以刊载合计为分母');

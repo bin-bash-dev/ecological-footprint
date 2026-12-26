@@ -6,6 +6,7 @@
   'use strict';
   const libs = () => ({ Simple: SimpleLib || root.EF.core.simple, K: ClassroomLib || root.EF.classroom });
   const SAVE_KEY = 'simpleRegional', FOOD_STEP = 0.1, FOOD_MAX = 3;
+  const DISPLAY_BASIS = Object.freeze({ paper: 'paper', scenario: 'scenario' });
   const FOOD_LABELS = Object.freeze({ grain: '主食', vegetables: '素菜', fruit: '水果', meat: '畜肉', fish: '海鲜' });
   const COMMUTE_ICONS = Object.freeze({ walk: 'walk', bus: 'bus', rail: 'train', gasoline: 'car', ev: 'plug' });
   const CHARTS = Object.freeze([
@@ -59,6 +60,11 @@
     return result && result.base && result.personal ? { base: result.base, personal: result.personal } : null;
   }
 
+  function defaultDisplayBasis(city, year) {
+    const { Simple } = libs();
+    return city === 'changting' && Simple.publishedFootprint(city, year) ? DISPLAY_BASIS.paper : DISPLAY_BASIS.scenario;
+  }
+
   /** 恢复城市、年份、核算人数、独立五类食物、日常/远程代步工具、用电与用水档位 */
   function restore(saved) {
     const { Simple, K } = libs(), raw = saved && typeof saved === 'object' ? saved : {};
@@ -81,7 +87,11 @@
       monthlyKWh: K.electricityLevel(personal.monthlyKWh).monthlyKWh,
       monthlyWaterM3
     };
-    return { input: { city: option.id, year, residents, personal: next }, error };
+    const requestedBasis = raw.displayBasis === DISPLAY_BASIS.paper || raw.displayBasis === DISPLAY_BASIS.scenario ? raw.displayBasis : null;
+    const displayBasis = requestedBasis === DISPLAY_BASIS.paper && !Simple.publishedFootprint(option.id, year)
+      ? DISPLAY_BASIS.scenario
+      : requestedBasis || defaultDisplayBasis(option.id, year);
+    return { input: { city: option.id, year, residents, personal: next, displayBasis }, error };
   }
 
   function mount(container, hooks = {}) {
@@ -110,19 +120,28 @@
       try { hooks.store.save(SAVE_KEY, committedInput); }
       catch (e) { if (!saveWarned) { saveWarned = true; notify(`简略版区域设置未能保存到本机（${e.message}），本次结果不受影响。`, { kind: 'warn' }); } }
     };
-    const publishNow = () => { if (hooks.onResult) hooks.onResult(result, committedInput); };
+    const publishNow = () => {
+      if (!hooks.onResult) return;
+      const paper = input.displayBasis === DISPLAY_BASIS.paper ? Simple.publishedFootprint(input.city, input.year) : null;
+      hooks.onResult(paper || result, committedInput);
+    };
     const live = el('p', { class: 'sr-only', 'aria-live': 'polite', 'data-role': 'simple-regional-live' });
-    const announce = U.debounce(() => { if (result) live.textContent = `${result.name}${result.year}年：生态${result.balance.status === 'deficit' ? '赤字' : '盈余'} ${ghaText(result.balance.absolute_gha)} gha/年。`; }, 600);
+    const announce = U.debounce(() => {
+      const paper = input.displayBasis === DISPLAY_BASIS.paper ? Simple.publishedFootprint(input.city, input.year) : null;
+      if (paper) live.textContent = `${paper.name}${paper.year}年论文原表人均生态足迹 ${fmt(paper.total, 3)} gha/人·年，不随核算人数变化。`;
+      else if (result) live.textContent = `${result.name}${result.year}年：生态${result.balance.status === 'deficit' ? '赤字' : '盈余'} ${ghaText(result.balance.absolute_gha)} gha/年。`;
+    }, 600);
 
     const jumpBtn = U.jumpButton(() => pane);
     const bar = el('div', { class: 'cr-bar srg-bar-head' }, [
-      el('div', { class: 'cr-bar-title' }, [el('span', { class: 'card-icon' }, [icon('map')]), el('div', null, [el('h2', { text: '区域' }), el('p', { text: '简略版 · 城市尺度 · 年度 · 生态足迹 EF（城市基础 + 个人可调）与生物承载力 BC' })])]),
+      el('div', { class: 'cr-bar-title' }, [el('span', { class: 'card-icon' }, [icon('map')]), el('div', null, [el('h2', { text: '区域' }), el('p', { text: '简略版 · 城市尺度 · 年度 · 生态足迹 EF 与生物承载力 BC' })])]),
       el('div', { class: 'page-actions' }, [jumpBtn, U.button({ text: '恢复默认', icon: 'reset', kind: 'ghost', onClick: resetAll, attrs: { 'data-role': 'simple-regional-reset' } })])
     ]);
     const form = el('div', { class: 'split-form srg-settings', role: 'form', 'aria-label': '简略版区域设置' });
     const pane = el('div', { class: 'split-result srg-result', id: 'simple-regional-result', tabindex: '-1', 'aria-label': '简略版区域结果' });
     const baseSlot = el('div', { class: 'srg-part-values', 'data-role': 'simple-base-values', 'aria-live': 'polite' });
     const personalSlot = el('div', { class: 'srg-part-values', 'data-role': 'simple-personal-values', 'aria-live': 'polite' });
+    const efHero = el('div', { class: 'srg-ef-hero', 'data-role': 'simple-ef-hero', 'aria-live': 'polite' });
     U.clear(container); container.append(bar, el('div', { class: 'split srg-live', id: 'simple-regional-body' }, [form, pane]), live);
 
     function refreshNow() {
@@ -168,11 +187,16 @@
     function moveTo(city, year) {
       const option = Simple.CITY_OPTIONS.find((c) => c.id === city) || Simple.CITY_OPTIONS[0];
       const nextYear = option.years.includes(Number(year)) ? Number(year) : option.years[0];
-      const invalidValue = residentsError && residentsField.input.value;
+      const invalidValue = residentsError && residentsField ? residentsField.input.value : null;
       const followed = input.residents === reference(input.city, input.year).population;
-      input = { ...input, city: option.id, year: nextYear, residents: followed ? reference(option.id, nextYear).population : input.residents };
+      const cityChanged = input.city !== option.id;
+      const requestedBasis = cityChanged ? defaultDisplayBasis(option.id, nextYear) : input.displayBasis;
+      const displayBasis = requestedBasis === DISPLAY_BASIS.paper && !Simple.publishedFootprint(option.id, nextYear) ? DISPLAY_BASIS.scenario : requestedBasis;
+      input = { ...input, city: option.id, year: nextYear, residents: followed ? reference(option.id, nextYear).population : input.residents, displayBasis };
+      if (displayBasis === DISPLAY_BASIS.paper) residentsError = null;
+      live.textContent = '';
       renderForm();
-      if (residentsError) { residentsField.input.value = invalidValue; residentsField.setError(residentsError); }
+      if (residentsError && residentsField) { residentsField.input.value = invalidValue; residentsField.setError(residentsError); }
       refreshNow();
     }
 
@@ -249,12 +273,46 @@
       residentsError = null;
       input = { ...input, residents: res.value }; refreshNow();
     }
+    function displayBasisControl() {
+      const paper = Simple.publishedFootprint(input.city, input.year);
+      if (!paper) return null;
+      const choice = (value, title, sub, role) => el('button', {
+        type: 'button', class: 'srg-basis-btn', 'aria-pressed': String(input.displayBasis === value),
+        'data-role': role, onclick: () => {
+          if (input.displayBasis === value) return;
+          input = { ...input, displayBasis: value };
+          if (value === DISPLAY_BASIS.paper) residentsError = null;
+          live.textContent = '';
+          renderForm(); refreshNow();
+        }
+      }, [el('strong', { text: title }), el('small', { text: sub })]);
+      return el('div', { class: 'srg-basis-switch', role: 'group', 'aria-label': '区域结果口径' }, [
+        choice(DISPLAY_BASIS.paper, '论文原表', `人均 ${fmt(paper.total, 3)} gha/人·年`, 'simple-basis-paper'),
+        choice(DISPLAY_BASIS.scenario, '互动估算', '个人与政策可调', 'simple-basis-scenario')
+      ]);
+    }
     function renderForm() {
       U.clear(form);
       const option = Simple.CITY_OPTIONS.find((c) => c.id === input.city);
       const ref = reference(input.city, input.year);
       const city = U.selectField({ key: 'city', label: '城市', value: input.city, options: Simple.CITY_OPTIONS.map((c) => [c.id, c.name]), onChange: (v) => moveTo(v, input.year) });
       const year = U.selectField({ key: 'year', label: '年份', value: input.year, options: option.years.map((y) => [y, `${y} 年`]), onChange: (v) => moveTo(input.city, Number(v)) });
+      const paper = input.displayBasis === DISPLAY_BASIS.paper ? Simple.publishedFootprint(input.city, input.year) : null;
+      jumpBtn.hidden = !!paper;
+      if (paper) {
+        residentsField = null;
+        form.appendChild(el('section', { class: 'card srg-card srg-top-panel' }, [
+          el('div', { class: 'srg-meta-strip' }, [
+            city.node,
+            year.node,
+            el('div', { class: 'srg-basis-fixed' }, [el('strong', { text: '论文原表 · 人均值' }), el('span', { text: '不随核算人数和个人、政策参数变化' })]),
+            el('div', { class: 'srg-overview' }, [efHero, el('div', { class: 'srg-parts-inline', role: 'group', 'aria-label': '论文原表没有城市基础与个人可调拆分' }, [baseSlot, personalSlot])])
+          ]),
+          displayBasisControl(),
+          footprintCompositionSection(option)
+        ]));
+        return;
+      }
       residentsField = U.numberField({ key: 'residents', label: '核算人数', unit: '人', value: input.residents, min: 1, max: Simple.MAX_RESIDENTS, integer: true, debounceMs: 300, onChange: onResidents });
       const useReference = U.button({ text: '用底表人口', icon: 'reset', kind: 'link', size: 'sm', class: 'srg-use-reference', attrs: { 'data-role': 'simple-use-reference' }, onClick: () => { residentsField.setValue(ref.population); onResidents({ ok: true, value: ref.population }); } });
 
@@ -323,8 +381,9 @@
           city.node,
           year.node,
           el('div', { class: 'srg-residents-compact' }, [residentsField.node, useReference]),
-          el('div', { class: 'srg-parts-inline', role: 'group', 'aria-label': '教学情景生态足迹 EF 总量：城市基础和个人可调' }, [baseSlot, personalSlot])
+          el('div', { class: 'srg-overview' }, [efHero, el('div', { class: 'srg-parts-inline', role: 'group', 'aria-label': '教学情景生态足迹 EF 总量：城市基础和个人可调' }, [baseSlot, personalSlot])])
         ]),
+        displayBasisControl(),
         footprintCompositionSection(option),
         personalSection,
         policySection
@@ -353,31 +412,17 @@
         ]);
       });
       return section(`${data.name} ${data.year} · 论文原表人均生态足迹构成（约 ${fmt(data.total, 3)} gha/人·年）`, [
-        U.notice('warn', '论文原表 · 独立口径（人均）', `${data.citation}；原表已做表内算术校验，未用当前模型重算，也不等于完整底层复现。本图为论文人均值，不随核算人数或个人、政策参数变化；与下方中国 ${input.year} 账户教学情景的方法、地区边界和参数版本不同，不可直接相减。`),
+        U.notice('warn', '论文原表 · 独立口径（人均）', `${data.citation}；原表已做表内算术校验，未用当前模型重算，也不等于完整底层复现。本图为论文人均值，不随核算人数或个人、政策参数变化；与同页互动估算（中国 ${input.year} 年账户教学情景）的方法、地区边界和参数版本不同，不可直接相减。`),
         el('ol', { class: 'srg-comp-list', 'data-chart': 'footprint-composition' }, rows),
         el('p', { class: 'srg-comp-takeaway', text: `${data.leading.labels.join(' + ')} 合计约 ${pct(data.leading.share)}，是人均生态足迹的主要来源。` })
       ]);
     }
     function resetAll() {
       const before = cloneInput(), next = restore(null);
-      input = { ...next.input, policy: { ...Simple.DEFAULT_CITY_POLICY } }; residentsError = null; renderForm(); refreshNow();
+      input = { ...next.input, policy: { ...Simple.DEFAULT_CITY_POLICY } }; residentsError = null; live.textContent = ''; renderForm(); refreshNow();
       notify('已恢复默认设置。', { action: { label: '撤销', run: () => { input = before; residentsError = null; renderForm(); refreshNow(); } } });
     }
 
-    const partValues = (part) => el('dl', { class: 'srg-mini' }, [el('div', null, [el('dt', { text: '人均' }), el('dd', null, [el('strong', { text: fmt(part.per_capita, 3) }), ' gha/年'])]), el('div', null, [el('dt', { text: '全市' }), el('dd', null, [el('strong', { text: ghaText(part.gha) }), ' gha/年'])])]);
-    function localEvidenceCard(local, adjusted) {
-      const complete = !!local.complete;
-      return U.card({ title: complete ? '当地完整消费账户（已退出全国补缺）' : adjusted ? '当地数据与覆盖缺口' : '当地数据与覆盖缺口（独立于全国补缺）', sub: complete ? '生产、居民直接消费与已核能源范围仍独立分列，不加入当地消费总量，也不与之相互替代。' : adjusted ? '生产、居民直接消费与已核能源范围分列，不相加；人均活动量已用于校正下方估算。' : '生产、居民直接消费与已核能源范围分列；不相互拼成当地总消费，也不加入下方全国补缺总量。', icon: 'database', class: 'srg-local-evidence' }, [
-        complete ? U.notice('info', '当地消费账户完整', `${local.population.source}。总 EF 使用完整当地消费账户，不再由全国账户补缺。`) : U.notice('warn', '当地账户不完整', `${local.population.source}。${local.trade.note || '当地贸易资料缺失。'}`),
-        ...local.scopes.map((scope) => el('section', { class: 'srg-local-scope', 'data-scope': scope.id }, [
-          el('h4', { text: scope.label }),
-          el('p', null, [el('strong', { text: scope.known_gha === null ? '暂无可核算值' : `${scope.gha === null ? '已知小计 ' : '范围内合计 '}${ghaText(scope.known_gha)} gha/年` })]),
-          el('p', { class: 'mini', text: scope.scope }),
-          scope.missing.length ? el('p', { class: 'mini', text: `缺项：${scope.missing.join('、')}` }) : null
-        ])),
-        local.unmodelledAreas.length ? el('p', { class: 'mini', text: `未纳入五类供给的土地记录：${local.unmodelledAreas.map((row) => `${row.name} ${row.value === null ? '未知' : row.value + ' ' + row.unit}`).join('；')}。` }) : null
-      ]);
-    }
     function statusBanner(r) {
       if (r.balance.status === 'unknown') return el('div', { class: 'srg-status is-unknown', 'data-status': 'unknown' }, [
         el('span', { class: 'srg-status-icon' }, [icon('alert')]),
@@ -501,7 +546,6 @@
       const orchardNote = orchard && orchard.note ? orchard.note.replace(/[。；;]+$/, '') : '';
       const orchardText = orchard ? `其中园地 ${orchard.value.toLocaleString('zh-CN')} 公顷为 ${orchard.dataYear} 年数据、${orchardConfidence}可信度的估算值${orchardNote ? `；${orchardNote}` : ''}。` : '';
       const proxyYear = adjusted && r.local_intensity ? r.local_intensity.lands.carbon.proxyYear : null;
-      target.appendChild(localEvidenceCard(r.local_account, adjusted));
       target.appendChild(U.card({ title: local ? `${r.name} ${r.year} 年 · 当地消费账户足迹与承载力` : `${r.name} ${r.year} 年 · 足迹与承载力（当前参数教学情景）`, sub: local ? `${r.residents.toLocaleString('zh-CN')} 人；当地消费账户已完整登记，不再使用全国账户补缺。` : `${r.residents.toLocaleString('zh-CN')} 人；不是当地当年实测或历史重建。`, icon: 'globe', class: 'srg-summary srg-summary-compact' }, [
         el('div', { 'data-accounting-basis': r.accounting.basis }, [U.notice('info', r.ef.label, `总 EF = 人均 EF ${fmt(r.ef.per_capita, 3)} gha/人·年 × 核算人数 ${r.residents.toLocaleString('zh-CN')} 人 = ${ghaText(r.ef.gha)} gha/年；BC 使用所选地区土地底表与中国 ${r.accounting.biocapacityFactorYear} 年账户综合系数，不随人数虚增。${orchardText}${local ? '个人与政策调整不参与当地消费账户总 EF；论文原表与该当地账户不可直接比较。' : adjusted ? `人均 EF 已按当地食品、用电和建设用地活动量校正（碳校正借用龙岩 ${proxyYear} 年能耗/电耗比；全国人均为 ${fmt(r.national_reference.per_capita, 3)}）；论文原表与本情景不可直接比较。` : '当地已知分项未加入本总量，论文原表与本情景不可直接比较。'}`)]),
         statusBanner(r),
@@ -535,7 +579,22 @@
       previousEf = r.ef.gha;
     }
     function renderParts() {
-      U.clear(baseSlot); U.clear(personalSlot);
+      U.clear(efHero); U.clear(baseSlot); U.clear(personalSlot);
+      const paper = input.displayBasis === DISPLAY_BASIS.paper ? Simple.publishedFootprint(input.city, input.year) : null;
+      if (paper) {
+        efHero.setAttribute('data-display-basis', DISPLAY_BASIS.paper);
+        efHero.append(
+          el('span', { class: 'srg-ef-hero-title' }, [el('span', { text: '生态足迹 EF' }), el('span', { class: 'srg-ef-hero-mode', text: '论文原表 · 人均' })]),
+          el('span', { class: 'srg-ef-hero-value' }, [el('strong', { 'data-metric': 'primary-ef', text: fmt(paper.total, 3) }), el('span', { class: 'srg-ef-hero-unit', text: 'gha/人·年' })])
+        );
+        return;
+      }
+      if (!result) return;
+      efHero.setAttribute('data-display-basis', DISPLAY_BASIS.scenario);
+      efHero.append(
+        el('span', { class: 'srg-ef-hero-title' }, [el('span', { text: '生态足迹 EF' }), el('span', { class: 'srg-ef-hero-mode', text: '互动估算 · 全市' })]),
+        el('span', { class: 'srg-ef-hero-value' }, [el('strong', { 'data-metric': 'primary-ef', text: ghaText(result.ef.gha) }), el('span', { class: 'srg-ef-hero-unit', text: 'gha/年' })])
+      );
       const parts = fillParts(result);
       if (!parts) return;
       baseSlot.append(el('span', { class: 'srg-chip', title: '教学情景生态足迹（EF）总量中的城市基础，不是承载力', text: `城市基础 EF ${ghaText(parts.base.gha)} gha/年` }));
@@ -544,7 +603,10 @@
     function renderResult() {
       const top = pane.scrollTop, open = {};
       pane.querySelectorAll('details[data-key]').forEach((d) => { open[d.getAttribute('data-key')] = d.open; });
-      U.clear(pane); fillResults(pane); renderParts();
+      const paperMode = input.displayBasis === DISPLAY_BASIS.paper;
+      pane.hidden = paperMode;
+      U.clear(pane); if (!paperMode) fillResults(pane);
+      renderParts();
       pane.querySelectorAll('details[data-key]').forEach((d) => { const k = d.getAttribute('data-key'); if (k in open) d.open = open[k]; });
       pane.scrollTop = top;
     }

@@ -109,6 +109,7 @@ test('简略区域恢复：城市与年份来自 CITY_OPTIONS，人数为正整�
   const first = Simple.CITY_OPTIONS[0], def = RegionalUI.restore(null);
   assert.deepEqual([def.input.city, def.input.year], [first.id, first.years[0]]);
   assert.equal(def.input.residents, Simple.cityYear(first.id, first.years[0]).population);
+  assert.equal(def.input.displayBasis, 'scenario', '三明默认保留互动估算视图');
   assert.equal(def.input.personal.longMode, Simple.DEFAULT_LONG_MODE);
   assert.equal(def.input.personal.monthlyWaterM3, Simple.DEFAULT_WATER_M3);
   const fixed = RegionalUI.restore({ city: 'unknown', year: 1999, residents: 1.5, personal: { grain: 2, vegetables: 1, fruit: 1, meat: 1, fish: 1, longMode: 'invalid', monthlyWaterM3: 23 } });
@@ -120,6 +121,10 @@ test('简略区域恢复：城市与年份来自 CITY_OPTIONS，人数为正整�
   const kept = RegionalUI.restore({ city: 'sanming', year: 2023, residents: 1000, personal: { meat: 2, commute: 'ev', longMode: 'air', monthlyWaterM3: 30 } });
   assert.deepEqual([kept.input.year, kept.input.residents, kept.input.personal.commute, kept.input.personal.longMode, kept.input.personal.monthlyWaterM3], [2023, 1000, 'ev', 'air', 30]);
   assert.equal(Simple.regional(kept.input).residents, 1000);
+  assert.equal(RegionalUI.restore({ city: 'changting', year: 2003 }).input.displayBasis, 'paper', '长汀默认与论文原表对齐');
+  assert.equal(RegionalUI.restore({ city: 'changting', year: 2003, displayBasis: 'scenario' }).input.displayBasis, 'scenario', '课堂可主动切换到互动估算');
+  assert.equal(RegionalUI.restore({ city: 'changting', year: 2003, displayBasis: 'paper' }).input.displayBasis, 'paper');
+  assert.equal(RegionalUI.restore({ city: 'sanming', year: 2023, displayBasis: 'paper' }).input.displayBasis, 'scenario', '没有论文分项的年份不保留失效视图');
   assert.match(RegionalUI.restore({ personal: { meat: 99 } }).error, /恢复默认值/);
 });
 

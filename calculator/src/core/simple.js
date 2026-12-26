@@ -336,6 +336,7 @@
       .sort((a, b) => b.value - a.value);
     const leading = items.slice(0, 2);
     return {
+      kind: 'simple-regional-paper', scale: 'city', presentation: { period: 'year' },
       city: selected.city, year: selected.year, name, total, citation, source, items,
       accounting: {
         basis: 'published-paper-table', dataYear: selected.year,
@@ -349,7 +350,7 @@
   const defaultPersonal = personal();
   const RESULT_LABELS = Object.freeze({
     local: Object.freeze({ ef: '当地消费账户总 EF', kpi: '当地账户总 EF', balance: '当地消费账户生态差额', deficit: '当地账户生态赤字', surplus: '当地账户生态盈余', unknown: '当地账户差额待补土地数据' }),
-    'local-adjusted': Object.freeze({ ef: '按当地活动量校正的低可信度估算总 EF（非实测）', kpi: '当地校正估算 EF（非实测，低可信度）', balance: '当地校正估算差额（非实测，低可信度）', deficit: '低可信度估算赤字', surplus: '低可信度估算盈余', unknown: '低可信度估算差额待补土地数据' }),
+    'local-adjusted': Object.freeze({ ef: '按当地活动量校正的总 EF（估算，非实测）', kpi: '当地校正估算 EF（非实测）', balance: '当地校正估算差额（非实测）', deficit: '估算赤字', surplus: '估算盈余', unknown: '估算差额待补土地数据' }),
     'national-fill': Object.freeze({ ef: '全国账户补缺估算总 EF（非当地实测）', kpi: '全国补缺估算 EF（非当地实测）', balance: '全国补缺情景差额（非当地实测赤字）', deficit: '全国补缺情景赤字', surplus: '全国补缺情景盈余', unknown: '情景差额待补土地数据' })
   });
   const COMPONENT_LABELS = Object.freeze({
